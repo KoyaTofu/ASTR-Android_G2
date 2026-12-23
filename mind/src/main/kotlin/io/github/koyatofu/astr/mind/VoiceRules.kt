@@ -155,7 +155,7 @@ internal fun Moment.heard(session: Long, what: Sound) {
         }
 
         is Sound.Utterance ->
-            if (what.text.isBlank()) reopen(listening) else hear(what.text.trim())
+            if (what.text.isBlank()) reopen(listening) else hear(what.text.trim(), what.waited)
 
         Sound.Silence -> reopen(listening)
 
@@ -165,11 +165,12 @@ internal fun Moment.heard(session: Long, what: Sound) {
     }
 }
 
-private fun Moment.hear(text: String) {
+private fun Moment.hear(text: String, waited: Duration?) {
     if (w.self.apiKey == null) {
         leaveVoice()
         noKey()
     } else {
+        change { copy(pace = Pace(waited, askedAt = now)) }
         utter(text, InputKind.VOICE)
     }
 }
@@ -199,7 +200,12 @@ private fun Moment.heardInLesson(lesson: Lesson, what: Sound) {
 
 internal fun Moment.say(sentence: String) {
     if (!w.voice.on || w.voice.muted || w.sealed) return
-    spokenForm(sentence)?.let(::enqueue)
+    val text = spokenForm(sentence) ?: return
+    enqueue(text)
+    val pace = w.pace
+    if (pace != null && pace.wordAt != null && pace.sayingId == null) {
+        change { copy(pace = pace.copy(sayingId = voice.saying.last().id)) }
+    }
 }
 
 private fun Moment.enqueue(text: String?) {
@@ -207,6 +213,17 @@ private fun Moment.enqueue(text: String?) {
     changeVoice {
         copy(saying = this.saying + saying, sayingDue = sayingDue ?: (now + limitOf(saying)))
     }
+}
+
+/** 最初の文字が届いた。 */
+internal fun Moment.paceWord() {
+    val pace = w.pace?.takeIf { it.wordAt == null && w.voice.on } ?: return
+    change { copy(pace = pace.copy(wordAt = now)) }
+}
+
+internal fun Moment.began(id: Long) {
+    val pace = w.pace?.takeIf { it.sayingId == id && it.voiceAt == null } ?: return
+    change { copy(pace = pace.copy(voiceAt = now)) }
 }
 
 internal fun Moment.said(id: Long, ok: Boolean) {

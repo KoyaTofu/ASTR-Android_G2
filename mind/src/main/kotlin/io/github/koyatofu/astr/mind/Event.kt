@@ -37,6 +37,9 @@ sealed interface Event {
     /** 耳に届いたこと。[session] は、姿勢で開けた耳の番号。 */
     data class Heard(val session: Long, val what: Sound) : Event
 
+    /** 口が [id] の声を出し始めた。 */
+    data class Began(val id: Long) : Event
+
     /** 口が [id] を言い終えた。[ok] が false なら、声が出せなかった。 */
     data class Said(val id: Long, val ok: Boolean) : Event
 
@@ -84,7 +87,8 @@ enum class Hearing { UNKNOWN, INSIDE, OUTSIDE_ONLY, NONE }
 sealed interface Sound {
     data class Partial(val text: String) : Sound
 
-    data class Utterance(val text: String) : Sound
+    /** [waited] は、声がやんでから、言い終わったと分かるまでの長さ。分からなければ null。 */
+    data class Utterance(val text: String, val waited: Duration? = null) : Sound
 
     /** 何も聞き取れずに終わった。 */
     data object Silence : Sound

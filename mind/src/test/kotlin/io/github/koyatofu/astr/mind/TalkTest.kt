@@ -24,6 +24,32 @@ class TalkTest {
     }
 
     @Test
+    fun `声の返事の出だしは_文の終わりを待たずに話し始める`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("今日どうしよう")
+        assertTrue(puppet.posture.ready)
+        puppet.think(ThoughtPart.Delta("うん、天気がいいし、散歩"))
+        assertEquals("うん、天気がいいし、", puppet.posture.mouth?.text)
+        puppet.think(ThoughtPart.Delta("でも、どうかな。"), ThoughtPart.Done(Tokens()))
+        assertEquals(listOf("うん、天気がいいし、", "散歩でも、どうかな。"), puppet.speakAll())
+        assertEquals("うん、天気がいいし、散歩でも、どうかな。", puppet.lines.last().text)
+    }
+
+    @Test
+    fun `声の返事が出るまでに_どこで待ったかを覚えておく`() {
+        puppet.feel(Event.Called(Door.SCREEN))
+        val session = puppet.open().session
+        puppet.feel(Event.Heard(session, Sound.Utterance("やあ", 700.milliseconds)))
+        puppet.now += 900.milliseconds
+        puppet.think(ThoughtPart.Delta("やあ。元気"))
+        puppet.now += 200.milliseconds
+        puppet.feel(Event.Began(puppet.posture.mouth!!.id))
+        val pace = puppet.world.pace!!
+        assertEquals(700.milliseconds, pace.waited)
+        assertEquals(900.milliseconds, pace.wordAt!! - pace.askedAt)
+        assertEquals(200.milliseconds, pace.voiceAt!! - pace.wordAt)
+    }
+
+    @Test
     fun `画面の外から呼ばれたら_合図の音の後に聞く`() {
         puppet.feel(Event.Called(Door.TILE))
         assertEquals(Ear.Closed, puppet.posture.ear)

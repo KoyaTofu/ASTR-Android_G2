@@ -27,6 +27,7 @@ import org.junit.Test
 
 class AnthropicTest {
     private val server = MockWebServer()
+    private val http = OkHttpClient()
     private lateinit var client: Anthropic
     private val apiKey = ApiKey("sk-ant-test-SECRET")
     private val request = LlmRequest(
@@ -46,7 +47,7 @@ class AnthropicTest {
     @Before
     fun setUp() {
         server.start()
-        client = Anthropic(OkHttpClient(), server.url("/"))
+        client = Anthropic(http, server.url("/"))
     }
 
     @After
@@ -224,6 +225,22 @@ class AnthropicTest {
     }
 
     // endregion
+
+    /** 先につないでおくと、次の返事は同じつながりを使う。API キーは送らない。 */
+    @Test
+    fun warmUp_connectionIsReused_withoutKey() = runTest {
+        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(sse("""{"type":"message_stop"}"""))
+
+        client.warmUp()
+        val first = server.takeRequest()
+        // つながりが片付いて、使い回せるようになるのを待つ
+        while (http.connectionPool.idleConnectionCount() == 0) Thread.sleep(5)
+        client.stream(apiKey, request).toList()
+
+        assertEquals(null, first.headers["x-api-key"])
+        assertEquals(first.connectionIndex, server.takeRequest().connectionIndex)
+    }
 
     // region API キー
 

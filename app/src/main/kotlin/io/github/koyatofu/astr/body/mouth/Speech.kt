@@ -20,9 +20,16 @@ class Speech(private val context: Context) {
     @Volatile
     private var engine: TextToSpeech? = null
 
-    /** 言い終えるまで待つ。声が出せなければ false。 */
-    suspend fun speak(text: String): Boolean {
-        val tts = preparing.withLock { engine ?: prepare().also { engine = it } } ?: return false
+    /** すぐ話せるように、先に準備しておく。 */
+    suspend fun warmUp() {
+        ready()
+    }
+
+    private suspend fun ready() = preparing.withLock { engine ?: prepare().also { engine = it } }
+
+    /** 言い終えるまで待つ。声が出始めたら [began] を呼ぶ。声が出せなければ false。 */
+    suspend fun speak(text: String, began: () -> Unit): Boolean {
+        val tts = ready() ?: return false
         // 準備の間に止められていたら、声を出さない
         currentCoroutineContext().ensureActive()
         return suspendCancellableCoroutine { waiter ->
@@ -31,7 +38,9 @@ class Speech(private val context: Context) {
                 if (utterance == id && waiter.isActive) waiter.resume(ok)
             }
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String) = Unit
+                override fun onStart(utteranceId: String) {
+                    if (utteranceId == id) began()
+                }
 
                 override fun onDone(utteranceId: String) = finish(utteranceId, true)
 

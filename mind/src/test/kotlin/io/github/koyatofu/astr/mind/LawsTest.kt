@@ -106,7 +106,11 @@ class LawsTest {
                     random.nextInt(5) != 0
                 )
 
-                12 -> anySense()
+                12 -> if (random.nextBoolean()) {
+                    anySense()
+                } else {
+                    Event.Began(posture.mouth?.id ?: 0)
+                }
 
                 else -> Event.Tick
             }

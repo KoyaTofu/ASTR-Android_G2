@@ -31,15 +31,20 @@ class Mouth(
 ) : Organ {
     private var saying: Saying? = null
     private var job: Job? = null
+    private var ready = false
 
     override fun take(posture: Posture) {
+        if (posture.ready && !ready) scope.launch { speech.warmUp() }
+        ready = posture.ready
         val next = posture.mouth
         if (next?.id == saying?.id) return
         saying = next
         job?.cancel()
         job = next?.let {
             scope.launch {
-                val ok = it.text?.let { text -> speech.speak(text) } ?: chime()
+                val ok =
+                    it.text?.let { text -> speech.speak(text) { nerve.feel(Event.Began(it.id)) } }
+                        ?: chime()
                 nerve.feel(Event.Said(it.id, ok))
             }
         }

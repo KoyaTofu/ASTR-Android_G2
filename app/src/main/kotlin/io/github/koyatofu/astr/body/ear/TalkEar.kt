@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -15,6 +16,7 @@ import io.github.koyatofu.astr.mind.EarProblem
 import io.github.koyatofu.astr.mind.Hearing
 import io.github.koyatofu.astr.mind.Sound
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -92,14 +94,22 @@ class TalkEar(private val context: Context) : TalkHearing {
             SpeechRecognizer.createSpeechRecognizer(context)
         }
         val last = CompletableDeferred<Sound>()
+        val watch = EndWatch()
+        fun now() = SystemClock.elapsedRealtime().milliseconds
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(partialResults: Bundle?) {
-                textOf(partialResults)?.let { partial(Sound.Partial(it)) }
+                textOf(partialResults)?.let {
+                    watch.word(it, now())
+                    partial(Sound.Partial(it))
+                }
             }
 
             override fun onResults(results: Bundle?) {
                 oddErrors = 0
-                last.complete(textOf(results)?.let(Sound::Utterance) ?: Sound.Silence)
+                val text = textOf(results)
+                last.complete(
+                    text?.let { Sound.Utterance(it, watch.quietFor(now())) } ?: Sound.Silence
+                )
             }
 
             override fun onError(error: Int) {
@@ -108,7 +118,7 @@ class TalkEar(private val context: Context) : TalkHearing {
 
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) = watch.loudness(rmsdB, now())
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -117,6 +127,12 @@ class TalkEar(private val context: Context) : TalkHearing {
             recognizer.startListening(
                 Intent(REQUEST).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, inside)
             )
+            // 言い終わったと OS が決めるのを待たず、こちらで先に気づけたら終わりにする
+            while (true) {
+                withTimeoutOrNull(WATCH_GAP) { last.await() }?.let { return it }
+                if (watch.ended(now())) break
+            }
+            recognizer.stopListening()
             return last.await()
         } catch (_: SecurityException) {
             // 確かめてから始めるまでの間に、権限が外された
@@ -181,6 +197,7 @@ class TalkEar(private val context: Context) : TalkHearing {
             emptySet()
         }
         const val ODD_LIMIT = 2
+        val WATCH_GAP = 100.milliseconds
 
         /** 端末に日本語のデータがあるかを、OS に聞く締め切り。 */
         val SUPPORT_LIMIT = 3.seconds

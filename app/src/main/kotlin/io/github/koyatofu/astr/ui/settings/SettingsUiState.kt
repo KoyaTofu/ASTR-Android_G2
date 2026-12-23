@@ -10,6 +10,8 @@ data class SettingsUiState(
     /** 保存してある API キーが今も使えるかを、確かめている最中。 */
     val checkingSavedKey: Boolean = false,
     val voiceOutside: Boolean = false,
+    /** 直近の声の返事に、どこで何秒かかったか。まだなければ null。 */
+    val pace: PaceLine? = null,
     /** API キーの入力欄の中身。保存できなかったときも消さない。 */
     val apiKeyInput: String = "",
     val apiKeyVisible: Boolean = false,
@@ -36,6 +38,9 @@ data class SettingsUiState(
         const val PERCENT = 100
     }
 }
+
+/** かかった秒。[hear] は、機種によっては分からない。 */
+data class PaceLine(val hear: String?, val think: String, val speak: String)
 
 /** 数を入れる欄。 */
 enum class NumberField { BUDGET, RATE }

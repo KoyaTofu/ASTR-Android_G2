@@ -12,6 +12,8 @@ data class Posture(
     val sealed: Boolean = true,
     val ear: Ear = Ear.Closed,
     val mouth: Saying? = null,
+    /** すぐ考え、すぐ話せるように、用意しておくか。 */
+    val ready: Boolean = false,
     val thinking: Set<Ask> = emptySet(),
     val trial: KeyTrial? = null,
     val ringing: Boolean = false,
@@ -82,6 +84,7 @@ fun postureOf(world: World): Posture = with(world) {
         sealed = sealed,
         ear = ear,
         mouth = voice.saying.firstOrNull(),
+        ready = voice.on,
         thinking = listOfNotNull(reply?.ask, folding?.ask, pondering?.ask).toSet(),
         trial = keyTrial,
         ringing = rangAt.isNotEmpty(),

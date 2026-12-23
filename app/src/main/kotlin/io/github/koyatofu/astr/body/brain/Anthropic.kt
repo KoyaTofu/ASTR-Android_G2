@@ -34,6 +34,18 @@ import okhttp3.Response
 /** Anthropic の Messages API を HTTP で直接呼ぶ。 */
 class Anthropic(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
 
+    /**
+     * 先につないでおく。最初の返事が、つなぐ時間の分だけ速くなる。
+     *
+     * 何も書かない問い合わせで、API キーも送らない。答えは見ない。
+     */
+    fun warmUp() = http.newCall(Request.Builder().url(baseUrl).head().build())
+        .enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
+
     fun stream(apiKey: ApiKey, request: LlmRequest): Flow<ThoughtPart> = callbackFlow {
         val call = newCall(apiKey) {
             url(baseUrl.resolve("v1/messages")!!)

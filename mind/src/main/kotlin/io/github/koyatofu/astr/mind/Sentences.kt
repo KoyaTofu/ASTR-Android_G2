@@ -1,6 +1,9 @@
 package io.github.koyatofu.astr.mind
 
 private const val ENDS = "。！？!?\n"
+
+/** 「、」で区切ってよい、出だしの長さ。短すぎると、ぶつ切りに聞こえる。 */
+private const val OPENING_LENGTH = 5
 private const val CLOSERS = "」』）)】"
 
 /** 文の中のリンク。画面も、同じ見分け方で押せるようにする。 */
@@ -11,15 +14,17 @@ private val MARKS = Regex("[*_`#>|]+|^\\s*[-・]\\s+")
 /**
  * 届いた文字を、区切れた文と、まだ文になっていない残りに分ける。つなげると元の文字になる。
  *
+ * [opening] なら、最初の 1 つだけは「、」でも区切る。早く声を出すため。
  * 終わりの印の後に閉じ括弧が続くことがあるので、1 文字先を見る。
  */
-internal fun splitSentences(text: String): Pair<List<String>, String> {
+internal fun splitSentences(text: String, opening: Boolean = false): Pair<List<String>, String> {
     val sentences = mutableListOf<String>()
     var start = 0
     for (i in 1 until text.length) {
         val ended = text[i - 1] in ENDS || (text[i - 1] in CLOSERS && closes(text, i))
         val goesOn = inLink(text, i) || text[i] in ENDS || text[i] in CLOSERS
-        if (ended && !goesOn && i > start) {
+        val breath = opening && sentences.isEmpty() && i >= OPENING_LENGTH && text[i - 1] == '、'
+        if ((ended || breath) && !goesOn && i > start) {
             sentences += text.substring(start, i)
             start = i
         }

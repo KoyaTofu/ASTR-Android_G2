@@ -19,7 +19,11 @@ class Brain(
     private val asking = mutableMapOf<Ask, Job>()
     private var trying: Pair<KeyTrial, Job>? = null
 
+    private var ready = false
+
     override fun take(posture: Posture) {
+        if (posture.ready && !ready) anthropic.warmUp()
+        ready = posture.ready
         (asking.keys - posture.thinking).forEach { asking.remove(it)?.cancel() }
         (posture.thinking - asking.keys).forEach { ask ->
             asking[ask] = scope.launch {

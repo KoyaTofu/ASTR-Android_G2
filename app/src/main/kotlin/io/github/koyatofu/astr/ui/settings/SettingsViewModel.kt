@@ -7,11 +7,14 @@ import io.github.koyatofu.astr.mind.ApiKey
 import io.github.koyatofu.astr.mind.Event
 import io.github.koyatofu.astr.mind.MAX_BUDGET_YEN
 import io.github.koyatofu.astr.mind.MAX_USD_JPY_RATE
+import io.github.koyatofu.astr.mind.Pace
 import io.github.koyatofu.astr.mind.VoiceOutside
 import io.github.koyatofu.astr.mind.Wish
 import io.github.koyatofu.astr.mind.World
 import io.github.koyatofu.astr.mind.toMonth
 import io.github.koyatofu.astr.ui.ScreenModel
+import java.util.Locale
+import kotlin.time.Duration
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -28,6 +31,14 @@ data class SettingsLocal(
     val rateInput: String,
     val rejectedFields: Set<NumberField> = emptySet()
 )
+
+internal fun Pace.toLine(): PaceLine? {
+    val word = wordAt ?: return null
+    val voice = voiceAt ?: return null
+    return PaceLine(waited?.text(), (word - askedAt).text(), (voice - word).text())
+}
+
+private fun Duration.text() = "%.1f".format(Locale.ROOT, inWholeMilliseconds / 1_000.0)
 
 /** 設定の画面。 */
 class SettingsViewModel(soma: Soma) :
@@ -50,6 +61,7 @@ class SettingsViewModel(soma: Soma) :
             apiKeyStatus = world.keyStatus,
             checkingSavedKey = world.keyTrial?.saves == false,
             voiceOutside = self.voiceOutside == VoiceOutside.ALLOWED,
+            pace = world.pace?.toLine(),
             apiKeyInput = local.apiKeyInput,
             apiKeyVisible = local.apiKeyVisible,
             checking = world.keyTrial?.saves == true,

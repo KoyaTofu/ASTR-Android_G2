@@ -79,6 +79,8 @@ private fun Moment.receive(event: Event) {
 
         is Event.Heard -> heard(event.session, event.what)
 
+        is Event.Began -> began(event.id)
+
         is Event.Said -> said(event.id, event.ok)
 
         is Event.Thought -> thought(event.id, event.part)

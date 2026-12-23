@@ -130,7 +130,7 @@ fun SettingsScreen(
             }
             NameCallSection()
             ApiKeySection(uiState, actions)
-            VoiceSection(uiState.voiceOutside, !uiState.checking, actions.onVoiceOutside)
+            VoiceSection(uiState, actions.onVoiceOutside)
             UsageSection(uiState)
             NumbersSection(uiState, actions)
         }
@@ -175,16 +175,27 @@ private fun SettingsTopBar(onBack: () -> Unit) {
 }
 
 @Composable
-private fun VoiceSection(outside: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun VoiceSection(uiState: SettingsUiState, onChange: (Boolean) -> Unit) {
     SectionCard(stringResource(R.string.settings_voice)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_voice_outside), modifier = Modifier.weight(1f))
-            Switch(checked = outside, onCheckedChange = onChange, enabled = enabled)
+            Switch(
+                checked = uiState.voiceOutside,
+                onCheckedChange = onChange,
+                enabled = !uiState.checking
+            )
         }
         Text(
             stringResource(R.string.settings_voice_note),
             style = MaterialTheme.typography.bodySmall
         )
+        uiState.pace?.let {
+            val hear = it.hear ?: stringResource(R.string.settings_pace_unknown)
+            Text(
+                stringResource(R.string.settings_pace, hear, it.think, it.speak),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 

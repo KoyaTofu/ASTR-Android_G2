@@ -43,6 +43,7 @@ internal fun Moment.send(text: String): Answer {
     if (body.isEmpty()) return refused("発言が空")
     change { copy(notice = null) }
     if (w.self.apiKey == null) return noKey()
+    change { copy(pace = null) }
     return utter(body, InputKind.TEXT)
 }
 
@@ -136,7 +137,10 @@ private fun Moment.replyThought(part: ThoughtPart) {
     val reply = w.reply ?: return
     when (part) {
         is ThoughtPart.Delta -> {
-            val (sentences, rest) = splitSentences(reply.rest + part.text)
+            if (part.text.isNotEmpty()) paceWord()
+            // 声の返事の出だしだけは、文の終わりを待たずに話し始める
+            val opening = w.voice.on && !w.voice.muted && !reply.spoke
+            val (sentences, rest) = splitSentences(reply.rest + part.text, opening)
             change {
                 copy(reply = reply.copy(roundText = reply.roundText + part.text, rest = rest))
             }

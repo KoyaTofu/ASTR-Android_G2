@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.mind
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -28,6 +29,8 @@ data class World(
     val voice: Voice = Voice(),
     val openDay: LocalDate? = null,
     val reply: Reply? = null,
+    /** 声の返事が出るまでに、どこで何秒かかったか。いちばん新しいもの。 */
+    val pace: Pace? = null,
     val notice: Notice? = null,
     val troubles: Int = 0,
     val draft: Boolean = false,
@@ -107,6 +110,19 @@ data class Listening(
     val silenceAt: Instant? = null,
     /** 話し始めたのに、耳が黙り込んだとみなす時刻。 */
     val stuckAt: Instant? = null
+)
+
+/**
+ * 声の返事が出るまでにかかった時間。遅いときに、どこで待っているかを見分けるためのもの。
+ *
+ * [askedAt] に聞き取りが終わり、[wordAt] に最初の文字が届き、[voiceAt] に声が出た。
+ */
+data class Pace(
+    val waited: Duration?,
+    val askedAt: Instant,
+    val wordAt: Instant? = null,
+    val sayingId: Long? = null,
+    val voiceAt: Instant? = null
 )
 
 /** 言うこと。[text] が null なら、呼ばれたことに気づいた合図の音。 */
