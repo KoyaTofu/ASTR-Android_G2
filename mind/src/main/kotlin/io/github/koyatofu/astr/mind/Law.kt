@@ -41,7 +41,6 @@ internal fun Moment.grant(who: Who, wish: Wish): Answer {
         is Wish.Release -> release(wish.confirmed, wish.thenTalk)
         is Wish.StartTimer -> startTimer(wish.length, wish.label)
         is Wish.StopTimer -> stopTimer(wish.id)
-        is Wish.DismissMissed -> done { dismissMissed(wish.id) }
         is Wish.SaveEntry -> saveEntry(wish.entry)
         is Wish.DeleteEntry -> deleteEntry(wish.id)
         is Wish.AddException -> addException(wish.date)

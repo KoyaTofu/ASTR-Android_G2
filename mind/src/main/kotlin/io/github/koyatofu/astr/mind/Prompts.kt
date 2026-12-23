@@ -5,7 +5,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal const val MODEL = "claude-haiku-5-5"
+const val MODEL = "claude-haiku-5-5"
 private const val VOICE_TOKENS = 1_024
 private const val TEXT_TOKENS = 4_096
 

@@ -13,6 +13,7 @@ const val LESSON_SAMPLES = 3
 private const val PERSONALITY_LENGTH = 300
 private const val CHOICES = 3
 private const val UNCHANGED = "変わっていない"
+private val MURMURS = setOf("ん", "あ", "え", "う", "お", "は", "っ", "えっと")
 private val LESSON_LIMIT = 30.seconds
 private val KEY_LIMIT = 15.seconds
 private val PONDER_LIMIT = 60.seconds
@@ -243,8 +244,8 @@ internal fun Moment.learnName(): Answer = when {
 
 internal fun Moment.sampled(lesson: Lesson, text: String) {
     val sample = text.trim()
-    // 1 文字だけでは、ふだんの話し声と区別できない
-    if (sample.count { !it.isWhitespace() } < 2) return
+    // 息や相づちは、名前を呼んだとはみなさない
+    if (sample.isEmpty() || sample in MURMURS) return
     val next = lesson.copy(samples = lesson.samples + sample, due = now + LESSON_LIMIT)
     if (next.samples.size < LESSON_SAMPLES) {
         change { copy(lesson = next) }

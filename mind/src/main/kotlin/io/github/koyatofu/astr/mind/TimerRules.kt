@@ -48,9 +48,6 @@ internal fun Moment.stopTimer(id: Long?): Answer {
     return Answer.Done
 }
 
-internal fun Moment.dismissMissed(id: Long) =
-    change { copy(missed = missed.filterNot { it.id == id }) }
-
 // region 時間割
 
 private fun Moment.changeTable(body: Timetable.() -> Timetable): Answer = done {

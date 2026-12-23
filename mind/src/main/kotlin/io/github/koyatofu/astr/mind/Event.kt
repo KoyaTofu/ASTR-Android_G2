@@ -149,7 +149,6 @@ sealed interface Wish {
     // タイマーと時間割
     data class StartTimer(val length: Duration, val label: String?) : Wish
     data class StopTimer(val id: Long?) : Wish
-    data class DismissMissed(val id: Long) : Wish
     data class SaveEntry(val entry: Entry) : Wish
     data class DeleteEntry(val id: Long) : Wish
     data class AddException(val date: LocalDate) : Wish
