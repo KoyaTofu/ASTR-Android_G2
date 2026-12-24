@@ -20,14 +20,17 @@ import kotlinx.coroutines.sync.withLock
 
 /** 話を 1 回分聞く。最後のものを返すときには、マイクを手放している。 */
 interface TalkHearing {
-    suspend fun listen(outside: Boolean, partial: (Sound) -> Unit): Sound
+    suspend fun listen(ear: Ear.Open, partial: (Sound) -> Unit): Sound
 }
 
-/** 名前だけを聞く。終わるか止められたときには、マイクを手放している。使えなければ例外を投げる。 */
-interface NameHearing {
+/** 端末の中だけで聞く。終わるか止められたときには、マイクを手放している。使えなければ例外を投げる。 */
+interface InnerHearing {
     suspend fun waitForName(samples: Set<String>)
 
     suspend fun practice(emit: (Sound) -> Unit)
+
+    /** 双子が話している横で、大きく聞こえた言葉を伝える。止められるまで続ける。 */
+    suspend fun overhear(emit: (Sound) -> Unit)
 }
 
 /**
@@ -37,7 +40,7 @@ interface NameHearing {
  */
 class EarOrgan(
     private val talk: TalkHearing,
-    private val name: NameHearing,
+    private val inner: InnerHearing,
     private val nerve: Nerve,
     private val scope: CoroutineScope
 ) : Organ {
@@ -56,6 +59,7 @@ class EarOrgan(
                 when (ear) {
                     Ear.Closed -> Unit
                     is Ear.Open -> hear(ear)
+                    is Ear.Aside -> overhear(ear)
                     is Ear.ForName -> waitForName(ear)
                     is Ear.Lesson -> practice(ear)
                 }
@@ -64,7 +68,7 @@ class EarOrgan(
     }
 
     private suspend fun hear(ear: Ear.Open) {
-        val last = talk.listen(ear.outside) { nerve.feel(Event.Heard(ear.session, it)) }
+        val last = talk.listen(ear) { nerve.feel(Event.Heard(ear.session, it)) }
         nerve.feel(Event.Heard(ear.session, last))
     }
 
@@ -72,7 +76,7 @@ class EarOrgan(
         var rest = 5.seconds
         while (true) {
             try {
-                name.waitForName(ear.samples)
+                inner.waitForName(ear.samples)
                 nerve.feel(Event.Heard(NO_SESSION, Sound.Name))
                 // 心が応えれば、耳の形が変わってここで止まる。応えなければ、また待つ
                 delay(1.seconds)
@@ -87,9 +91,19 @@ class EarOrgan(
         }
     }
 
+    // 聞けなくても、双子は話し続けられる。ボタンで止める道も残っている
+    private suspend fun overhear(ear: Ear.Aside) = try {
+        inner.overhear { nerve.feel(Event.Heard(ear.session, it)) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("EarOrgan", "話しながら聞けない", e)
+        Unit
+    }
+
     private suspend fun practice(ear: Ear.Lesson) {
         val sound = try {
-            name.practice { nerve.feel(Event.Heard(ear.session, it)) }
+            inner.practice { nerve.feel(Event.Heard(ear.session, it)) }
             return
         } catch (e: CancellationException) {
             throw e

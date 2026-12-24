@@ -45,8 +45,15 @@ sealed interface Ear {
     /** 名前の練習を聞く。 */
     data class Lesson(val session: Long) : Ear
 
-    /** 発言を聞く。[outside] なら、声を端末の外に送ってよい。 */
-    data class Open(val session: Long, val outside: Boolean) : Ear
+    /** 考えたり話したりしながら、話しかけられるのを待つ。声は端末の中だけで聞き、残さない。 */
+    data class Aside(val session: Long) : Ear
+
+    /** 発言を聞く。[outside] なら、声を端末の外に送ってよい。[hints] は、出てきそうな言葉。 */
+    data class Open(
+        val session: Long,
+        val outside: Boolean,
+        val hints: List<String> = emptyList()
+    ) : Ear
 }
 
 /** OS に頼む目覚まし。 */
@@ -106,7 +113,13 @@ private fun earOf(world: World): Ear = with(world) {
         lesson != null -> Ear.Lesson(lesson.session)
 
         listening != null && listening.openAt <= at ->
-            Ear.Open(listening.session, self.voiceOutside == VoiceOutside.ALLOWED)
+            Ear.Open(
+                listening.session,
+                self.voiceOutside == VoiceOutside.ALLOWED,
+                listening.hints
+            )
+
+        voice.aside != null && senses.nameEar -> Ear.Aside(voice.aside)
 
         voice.on || voice.saying.isNotEmpty() -> Ear.Closed
 

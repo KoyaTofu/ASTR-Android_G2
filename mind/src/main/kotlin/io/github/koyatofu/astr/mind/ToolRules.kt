@@ -20,6 +20,7 @@ private const val TIME_LENGTH = 5
 
 /** 中身をいつも送る記憶の数。増えても、毎回送る量が増え続けないようにする。 */
 private const val MAX_ALWAYS = 20
+private const val MAX_FIXES = 5
 private const val MAX_LIST = 200
 private const val MAX_SHOWN = 200
 private val CLOCK = DateTimeFormatter.ofPattern("M/d H:mm:ss")
@@ -41,6 +42,7 @@ private class BadValue(message: String) : Exception(message)
 internal fun Moment.use(call: ThoughtPart.ToolCall): String = try {
     val result = when (call.name) {
         END_CONVERSATION.name -> endConversation(call.input)
+        FIX_HEARING.name -> fixHearing(call.input)
         START_QUIET_MODE.name -> startQuiet(call.input)
         START_TIMER.name -> startTimer(call.input)
         STOP_TIMER.name -> stopTimer(call.input)
@@ -56,7 +58,7 @@ internal fun Moment.use(call: ThoughtPart.ToolCall): String = try {
         else -> "その道具はない: ${call.name}"
     }
     // 返事が最後まで届かなくても、次の返事が同じことを二度しないようにする
-    if (call.name !in READING_TOOLS && call.name != END_CONVERSATION.name) {
+    if (call.name !in READING_TOOLS && call.name !in LAST_TOOLS) {
         change { copy(finishedTools = finishedTools + "${call.name} ${call.input}：$result") }
     }
     result
@@ -79,6 +81,15 @@ private fun Moment.endConversation(input: JsonObject): String {
 }
 
 // region 聞かないモードとタイマー
+
+private fun Moment.fixHearing(input: JsonObject): String {
+    val fixes = (input["fixes"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+    val results = fixes.take(MAX_FIXES).map {
+        fun word(name: String) = it.value(name)?.contentOrNull ?: throw BadValue("$name がない")
+        wish(Wish.FixHearing(word("heard"), word("meant"), word("reading"))) { "直した" }
+    }
+    return results.joinToString("、").ifEmpty { "直すものがない" }
+}
 
 private fun Moment.startQuiet(input: JsonObject): String {
     val wanted = quietEnd(input)

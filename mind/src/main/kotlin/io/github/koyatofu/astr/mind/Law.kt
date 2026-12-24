@@ -16,6 +16,9 @@ internal object Law {
         is Wish.BeQuiet, is Wish.StartTimer, is Wish.StopTimer, is Wish.SetSpeech,
         is Wish.Revise, is Wish.AskForget, Wish.CancelForget -> true
 
+        // 読みが同じときだけ直せて、元の字も残る（[fixHearing] で確かめる）
+        is Wish.FixHearing -> true
+
         is Wish.Remember -> wish.category != MemoryCategory.STYLE
 
         // 確かめるのは利用者。双子は、聞いた後の答えを取り次ぐだけ（[confirmForget] で確かめる）
@@ -37,6 +40,7 @@ internal fun Moment.grant(who: Who, wish: Wish): Answer {
         is Wish.Draft -> draft(wish.present)
         Wish.DismissNotice -> done { change { copy(notice = null) } }
         is Wish.DeleteDay -> deleteDay(wish.date)
+        is Wish.FixHearing -> fixHearing(wish)
         is Wish.BeQuiet -> beQuiet(wish.until)
         is Wish.Release -> release(wish.confirmed, wish.thenTalk)
         is Wish.StartTimer -> startTimer(wish.length, wish.label)

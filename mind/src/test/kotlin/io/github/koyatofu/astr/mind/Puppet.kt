@@ -76,6 +76,10 @@ internal class Puppet(
 
     fun hear(text: String) = feel(Event.Heard(open().session, Sound.Utterance(text)))
 
+    /** 双子が考えたり話したりしている横で、話しかける。 */
+    fun cutIn(words: String) =
+        feel(Event.Heard((posture.ear as Ear.Aside).session, Sound.Overheard(words)))
+
     fun open() = posture.ear as Ear.Open
 
     fun shelve(ok: Boolean = true) = apply {

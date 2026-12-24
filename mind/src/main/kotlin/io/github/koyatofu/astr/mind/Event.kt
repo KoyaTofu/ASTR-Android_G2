@@ -93,6 +93,13 @@ sealed interface Sound {
     /** [waited] は、声がやんでから、言い終わったと分かるまでの長さ。分からなければ null。 */
     data class Utterance(val text: String, val waited: Duration? = null) : Sound
 
+    /**
+     * 双子が考えたり話したりしている横で聞こえた、いちばん新しい言葉。語は空白で区切る。
+     *
+     * 周りの音より大きいものだけが届く。双子自身の声も混じる。
+     */
+    data class Overheard(val text: String) : Sound
+
     /** 何も聞き取れずに終わった。 */
     data object Silence : Sound
 
@@ -146,6 +153,9 @@ sealed interface Wish {
     data class Draft(val present: Boolean) : Wish
     data object DismissNotice : Wish
     data class DeleteDay(val date: LocalDate) : Wish
+
+    /** 声の発言の中の、同じ読みの別の言葉に化けた [heard] を [meant] に直す。 */
+    data class FixHearing(val heard: String, val meant: String, val reading: String) : Wish
 
     // 聞かないモード
     data class BeQuiet(val until: Instant?) : Wish

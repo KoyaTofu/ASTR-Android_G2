@@ -24,7 +24,8 @@ ASTR は、AI と双子のように暮らすための Android アプリです。
 - 守りごとは、注意書きではなく、破った形を作れないようにして守る。
 - だれが何をできるかは `Law` だけで決める。双子（AI）は信用しない。
 - 呼び出し口は `Event.Called` を伝えるだけにする。入口ごとの処理を書かない。
-- 声と名前の待ち受けに触れるときは `docs/design/voice-wake.md` を読む。
+- 判断の要らない決まった動きだけを、脊髄（`Spine.kt`）に載せる。様子を見て変わる動きは心に書く。
+- 声、名前の待ち受け、割り込みに触れるときは `docs/design/voice-wake.md` を読む。
 
 コードは Kotlin、画面は Jetpack Compose だけで書く。Hilt、KSP、Room は使わない。バージョンは `gradle/libs.versions.toml` にまとめる。
 

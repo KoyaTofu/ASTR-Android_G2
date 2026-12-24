@@ -13,6 +13,9 @@ private val STUCK_LIMIT = 15.seconds
 /** 耳を開け直すまでの間。前の耳がマイクを手放すのを待つ。 */
 private val REOPEN_GAP = 300.milliseconds
 
+/** 割り込みの続きを待つ時間。「今何時」のように、出だしだけで言い終わっていることもある。 */
+private val OPENING_LIMIT = 2.seconds
+
 /** 1 文の読み上げを待つ時間。始まるまでの分と、1 文字あたりの分。 */
 private val SPEAK_START = 10.seconds
 private val SPEAK_PER_CHAR = 400.milliseconds
@@ -64,11 +67,23 @@ internal fun Moment.earProblem(): EarProblem? = when {
 /** 読み上げをすぐ止めて、聞き始める。残りの返事は文字だけで受け取る。 */
 internal fun Moment.stopSpeaking(): Answer {
     if (w.voice.saying.isEmpty()) return refused("話していない")
+    hold()
+    if (w.voice.on) listen()
+    return Answer.Done
+}
+
+/** 名前を呼ばれなくても、話しかけられたら、止まって聞く。[text] は、もう聞こえた出だし。 */
+private fun Moment.breakIn(text: String) {
+    hold()
+    change { copy(cutAfter = voice.said) }
+    listen(Opening(text, due = now + OPENING_LIMIT))
+}
+
+private fun Moment.hold() {
+    if (w.voice.saying.any { it.text != null }) change { copy(cutAfter = voice.said) }
     changeVoice {
         copy(saying = emptyList(), sayingDue = null, muted = true, leaveAfter = false)
     }
-    if (w.voice.on) listen()
-    return Answer.Done
 }
 
 /** 声の会話をやめる。待っている返事は、文字で受け取る。 */
@@ -95,18 +110,35 @@ internal fun Moment.draft(present: Boolean): Answer {
     return Answer.Done
 }
 
-private fun Moment.listen() {
+private fun Moment.listen(opening: Opening? = null) {
     earProblem()?.let { return leaveVoice(Notice.of(it)) }
-    val listening = Listening(ticket(), openAt = now, silenceAt = now + SILENCE_LIMIT)
+    val listening = Listening(
+        ticket(),
+        openAt = now,
+        silenceAt = now + SILENCE_LIMIT,
+        opening = opening,
+        hints = w.hints()
+    )
     changeVoice { copy(listening = listening) }
 }
 
 /** 声の会話中に手が空いたら、次に何をするかを決める。 */
 internal fun Moment.settleVoice() {
     val voice = w.voice
-    if (!voice.on || voice.saying.isNotEmpty() || voice.listening != null) return
-    if (w.reply != null) return
-    if (voice.leaveAfter) leaveVoice() else listen()
+    val free = voice.saying.isEmpty() && voice.listening == null && w.reply == null
+    if (voice.on && free) if (voice.leaveAfter) leaveVoice() else listen()
+    settleAside()
+}
+
+/** 考えている間と話している間は、横で聞く耳を開けておく。1 つの返事の間は、同じ耳のままにする。 */
+private fun Moment.settleAside() {
+    val voice = w.voice
+    // 呼ばれた合図の音は短く、すぐ後に話を聞く耳が開く
+    val busy = w.reply != null || voice.saying.any { it.text != null }
+    val wanted = voice.on && voice.listening == null && busy
+    if (wanted == (voice.aside != null)) return
+    val session = if (wanted) ticket() else null
+    changeVoice { copy(aside = session) }
 }
 
 internal fun Moment.passVoice() {
@@ -116,6 +148,9 @@ internal fun Moment.passVoice() {
     }
     val listening = voice.listening ?: return
     when {
+        listening.opening != null && listening.hearing == null && listening.opening.due <= now ->
+            hear(listening.opening.text, waited = null)
+
         listening.stuckAt != null && listening.stuckAt <= now ->
             leaveVoice(Notice.MIC_UNAVAILABLE)
 
@@ -140,6 +175,12 @@ internal fun Moment.heard(session: Long, what: Sound) {
         if (waitsForName(w) && !w.voice.on && w.voice.saying.isEmpty()) called(Door.NAME)
         return
     }
+    if (what is Sound.Overheard) {
+        val voice = w.voice.takeIf { it.aside == session } ?: return
+        val own = voice.said + voice.saying.firstOrNull()?.text.orEmpty()
+        spokenTo(what.text, own)?.let { breakIn(it) }
+        return
+    }
     val listening = w.voice.listening?.takeIf { it.session == session } ?: return
     when (what) {
         is Sound.Partial -> if (what.text.isNotBlank()) {
@@ -155,13 +196,18 @@ internal fun Moment.heard(session: Long, what: Sound) {
         }
 
         is Sound.Utterance ->
-            if (what.text.isBlank()) reopen(listening) else hear(what.text.trim(), what.waited)
+            if (what.text.isBlank()) {
+                missed(listening)
+            } else {
+                val opening = listening.opening?.let { "${it.text}、" }.orEmpty()
+                hear(opening + what.text.trim(), what.waited)
+            }
 
-        Sound.Silence -> reopen(listening)
+        Sound.Silence -> missed(listening)
 
         is Sound.Trouble -> leaveVoice(Notice.of(what.problem))
 
-        Sound.Name, is Sound.Sample -> Unit
+        Sound.Name, is Sound.Sample, is Sound.Overheard -> Unit
     }
 }
 
@@ -175,10 +221,19 @@ private fun Moment.hear(text: String, waited: Duration?) {
     }
 }
 
+// 割り込みの続きが聞こえなかったら、出だしだけで答える
+private fun Moment.missed(listening: Listening) =
+    listening.opening?.let { hear(it.text, waited = null) } ?: reopen(listening)
+
 // 耳は 10 秒より早く諦めることがある。無言の時計はそのままで、聞き直す
 private fun Moment.reopen(listening: Listening) {
     val silenceAt = if (listening.hearing != null) now + SILENCE_LIMIT else listening.silenceAt
-    val next = Listening(ticket(), openAt = now + REOPEN_GAP, silenceAt = silenceAt)
+    val next = Listening(
+        ticket(),
+        openAt = now + REOPEN_GAP,
+        silenceAt = silenceAt,
+        hints = listening.hints
+    )
     changeVoice { copy(listening = next) }
 }
 
@@ -231,7 +286,11 @@ internal fun Moment.said(id: Long, ok: Boolean) {
     if (voice.saying.firstOrNull()?.id != id) return
     val rest = voice.saying.drop(1)
     changeVoice {
-        copy(saying = rest, sayingDue = rest.firstOrNull()?.let { now + limitOf(it) })
+        copy(
+            saying = rest,
+            sayingDue = rest.firstOrNull()?.let { now + limitOf(it) },
+            said = said + voice.saying.first().text.orEmpty()
+        )
     }
     // 合図の音が出せなくても、会話には困らない
     if (!ok && voice.saying.first().text != null) {

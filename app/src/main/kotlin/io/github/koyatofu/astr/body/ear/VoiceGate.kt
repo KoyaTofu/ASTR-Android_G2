@@ -2,6 +2,12 @@ package io.github.koyatofu.astr.body.ear
 
 import kotlin.math.sqrt
 
+/** 音の大きさ。 */
+internal fun loudnessOf(chunk: ShortArray): Double {
+    if (chunk.isEmpty()) return 0.0
+    return sqrt(chunk.sumOf { it.toDouble() * it } / chunk.size)
+}
+
 /**
  * 音がしている間だけ、認識に渡す。静かな間は重い計算をせず、電池を使わない。
  *
@@ -26,11 +32,6 @@ internal class VoiceGate {
         before += chunk
         if (before.size > HEAD) before.removeFirst()
         return emptyList()
-    }
-
-    private fun loudnessOf(chunk: ShortArray): Double {
-        if (chunk.isEmpty()) return 0.0
-        return sqrt(chunk.sumOf { it.toDouble() * it } / chunk.size)
     }
 
     private companion object {

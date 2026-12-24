@@ -218,7 +218,9 @@ data class Line(
     val input: InputKind,
     val text: String,
     val status: LineStatus = LineStatus.OK,
-    val failure: Failure? = null
+    val failure: Failure? = null,
+    /** 同じ読みの字に直す前の、聞こえたままの文。直していなければ null。 */
+    val heard: String? = null
 )
 
 enum class Speaker { USER, TWIN }

@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.body.ear
 import android.content.Context
 import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -35,7 +36,14 @@ class EarModel(private val context: Context) {
 
     /** 広げてあるモデルを読む。読むのに 1 秒ほどかかるので、読んだものを持っておく。 */
     suspend fun load(): Model = withContext(Dispatchers.IO) {
-        loading.withLock { model ?: Model(dir.path).also { model = it } }
+        loading.withLock {
+            try {
+                model ?: Model(dir.path).also { model = it }
+            } catch (e: LinkageError) {
+                // この端末の種類では動かない。落ちずに、聞けないとだけ扱う
+                throw IOException("端末の中で聞く仕組みが動かない", e)
+            }
+        }
     }
 
     private fun unpack(to: File) {

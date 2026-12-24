@@ -132,6 +132,7 @@ internal fun nextMoment(world: World): Instant? = with(world) {
         voice.listening?.openAt,
         voice.listening?.silenceAt,
         voice.listening?.stuckAt,
+        voice.listening?.opening?.due,
         voice.sayingDue,
         releasing?.due,
         folding?.due,

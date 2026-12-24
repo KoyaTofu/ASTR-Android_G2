@@ -84,6 +84,10 @@ class LawsTest {
             assertEquals(listOfNotNull(after.reply?.lineId), pending)
             assertEquals(lines.size, lines.map { it.id }.toSet().size)
 
+            // 考えたり話したりしている間も、話しかければ届く
+            val busy = after.voice.on && posture.mouth?.text != null
+            if (busy && after.senses.micAllowed) assertTrue(posture.ear is Ear.Aside)
+
             // どこかで止まったままにならない。書きかけの文字がある間だけは、黙って待つ
             val waiting = (after.voice.on && !after.draft) || after.reply != null
             if (waiting) assertTrue(posture.wake != null)
@@ -135,6 +139,7 @@ class LawsTest {
         private fun earSession() = when (val ear = puppet.posture.ear) {
             is Ear.Open -> ear.session
             is Ear.Lesson -> ear.session
+            is Ear.Aside -> ear.session
             else -> 0
         }
 
@@ -153,6 +158,8 @@ class LawsTest {
             Sound.Utterance("話 ${random.nextInt(100)}"),
             Sound.Utterance("話 ${random.nextInt(100)}"),
             Sound.Silence,
+            Sound.Overheard("ちょっと 待っ て"),
+            Sound.Overheard("それ は"),
             Sound.Name,
             Sound.Sample("アス トラ"),
             Sound.Trouble(EarProblem.entries.random(random))
@@ -179,6 +186,8 @@ class LawsTest {
                 "end_conversation" to """{"sleep":false}""",
                 "change_speech" to """{"politeness":"こわれた値"}""",
                 "find_messages" to """{"words":["話"]}""",
+                "fix_hearing" to
+                    """{"fixes":[{"heard":"話","meant":"ハナシ","reading":"はなし"}]}""",
                 "release_quiet_mode" to "{}"
             ).random(random)
             return Puppet.call(name, input)

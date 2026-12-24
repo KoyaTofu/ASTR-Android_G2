@@ -12,6 +12,7 @@ import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.annotation.RequiresApi
+import io.github.koyatofu.astr.mind.Ear
 import io.github.koyatofu.astr.mind.EarProblem
 import io.github.koyatofu.astr.mind.Hearing
 import io.github.koyatofu.astr.mind.Sound
@@ -80,7 +81,8 @@ class TalkEar(private val context: Context) : TalkHearing {
     }
 
     /** 1 回分を聞く。途中の文字は [partial] に渡し、最後のものを返す。必ずマイクを手放して終わる。 */
-    override suspend fun listen(outside: Boolean, partial: (Sound) -> Unit): Sound {
+    override suspend fun listen(ear: Ear.Open, partial: (Sound) -> Unit): Sound {
+        val outside = ear.outside
         if (audio.mode == AudioManager.MODE_IN_CALL ||
             audio.mode == AudioManager.MODE_IN_COMMUNICATION
         ) {
@@ -125,7 +127,15 @@ class TalkEar(private val context: Context) : TalkHearing {
         })
         try {
             recognizer.startListening(
-                Intent(REQUEST).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, inside)
+                Intent(REQUEST).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, inside).apply {
+                    // 手がかりは記憶から作るので、声を外に送る係には渡さない
+                    if (inside && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        putStringArrayListExtra(
+                            RecognizerIntent.EXTRA_BIASING_STRINGS,
+                            ArrayList(ear.hints)
+                        )
+                    }
+                }
             )
             // 言い終わったと OS が決めるのを待たず、こちらで先に気づけたら終わりにする
             while (true) {

@@ -88,7 +88,7 @@ private fun Moment.waitForReply(day: LocalDate): Answer {
     val before = rows.lastOrNull { it.speaker == Speaker.TWIN && it.id < (asked?.id ?: 0) }
     val line = Line(newId(), now, Speaker.TWIN, input, "", LineStatus.PENDING)
     changeDay(day) { copy(lines = lines + line) }
-    changeVoice { copy(muted = false) }
+    changeVoice { copy(muted = false, said = "") }
     val reply = Reply(
         lineId = line.id,
         day = day,
@@ -97,7 +97,13 @@ private fun Moment.waitForReply(day: LocalDate): Answer {
         answering = asked?.let { Answering(it.at, before?.status == LineStatus.OK, it.id) }
     )
     change { copy(reply = reply) }
-    if (w.senses.online) think() else fail(Failure.NO_NETWORK)
+    if (!w.senses.online) {
+        fail(Failure.NO_NETWORK)
+        return Answer.Done
+    }
+    think()
+    // どこで止められたかは、この頼みに書いて伝えた
+    change { copy(cutAfter = null) }
     return Answer.Done
 }
 
@@ -195,8 +201,8 @@ private fun Moment.endRound(failure: Failure?) {
 private fun Moment.useTools(before: Reply) {
     val results = before.calls.map { call -> ToolResult(call.id, use(call)) }
     val reply = w.reply ?: return
-    // あいさつが済んでいれば、終えるだけの道具で聞き直さない
-    if (reply.spoke && reply.calls.all { it.name == END_CONVERSATION.name }) return finishReply()
+    // もう話し終えていれば、結果を聞かなくてよい道具のために聞き直さない
+    if (reply.spoke && reply.calls.all { it.name in LAST_TOOLS }) return finishReply()
     if (reply.round + 1 >= MAX_ROUNDS) {
         // 黙って終わると、頼みが済んだのか分からない
         change { copy(reply = reply.copy(overloaded = true)) }

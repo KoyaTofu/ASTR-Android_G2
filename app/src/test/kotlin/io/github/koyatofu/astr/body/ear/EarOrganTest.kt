@@ -50,22 +50,28 @@ class EarOrganTest {
     private var called = false
 
     private val talk = object : TalkHearing {
-        override suspend fun listen(outside: Boolean, partial: (Sound) -> Unit) = hold("話") {
+        override suspend fun listen(ear: Ear.Open, partial: (Sound) -> Unit) = hold("話") {
             partial(Sound.Partial("明日"))
             delay(1_000.milliseconds)
             Sound.Utterance("明日の予定")
         }
     }
-    private val name = object : NameHearing {
+    private val inner = object : InnerHearing {
         override suspend fun waitForName(samples: Set<String>) = hold("名前") {
             if (broken) throw IOException("通話中")
             if (!called) awaitCancellation()
         }
 
+        override suspend fun overhear(emit: (Sound) -> Unit) = hold("横") {
+            if (broken) throw IOException("通話中")
+            emit(Sound.Overheard("待っ て"))
+            awaitCancellation()
+        }
+
         override suspend fun practice(emit: (Sound) -> Unit) = hold("練習") { awaitCancellation() }
     }
 
-    private fun TestScope.organ() = EarOrgan(talk, name, { heard += it }, backgroundScope)
+    private fun TestScope.organ() = EarOrgan(talk, inner, { heard += it }, backgroundScope)
 
     private fun shape(ear: Ear) =
         Posture(sealed = false, ear = ear, standing = Standing(Doing.LISTENING, null))
@@ -135,5 +141,30 @@ class EarOrganTest {
         broken = false
         advanceTimeBy(2.minutes)
         assertEquals("名前", holder)
+    }
+
+    /** 双子が話している間も聞こえたことを伝え、話を聞く形になったら、マイクを手放してから渡す。 */
+    @Test
+    fun overheard_isTold_andMicrophoneIsHandedOver() = runTest {
+        val organ = organ()
+        organ.take(shape(Ear.Aside(4)))
+        runCurrent()
+        assertEquals(listOf<Event>(Event.Heard(4, Sound.Overheard("待っ て"))), heard)
+        organ.take(shape(Ear.Open(5, outside = false)))
+        advanceTimeBy(400.milliseconds)
+        assertEquals("話", holder)
+    }
+
+    /** 話しながら聞けない機種でも、会話は続けられる。 */
+    @Test
+    fun overhearingFails_andTalkGoesOn() = runTest {
+        val organ = organ()
+        broken = true
+        organ.take(shape(Ear.Aside(4)))
+        advanceTimeBy(1_000.milliseconds)
+        assertTrue(heard.isEmpty())
+        organ.take(shape(Ear.Open(5, outside = false)))
+        advanceTimeBy(1_500.milliseconds)
+        assertEquals(Event.Heard(5, Sound.Utterance("明日の予定")), heard.last())
     }
 }

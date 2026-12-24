@@ -6,9 +6,9 @@
 
 | 番号 | ユースケース | 場所 | テスト |
 | --- | --- | --- | --- |
-| UC1-1 | 声で話す | `VoiceRules`、`TalkEar`、`Mouth` | Talk、`EarOrganTest` |
+| UC1-1 | 声で話す | `VoiceRules`、`Homophones`、`TalkEar`、`Mouth` | Talk、`EarOrganTest` |
 | UC1-2 | テキストで話す | `TalkRules`、`ui/conversation` | Talk、`WholeBodyTest` |
-| UC1-3 | 続けて話す・途中で止める | `VoiceRules` | Talk |
+| UC1-3 | 続けて話す・途中で割り込む | `VoiceRules`、`Overhearing`、`InnerEar`、`SideWatch` | Talk、`EarOrganTest`、`SideWatchTest` |
 | UC1-4 | 声とテキストの切り替え | `TalkRules` | Talk |
 | UC1-5 | 返事の中身を考える | `Prompts`、`Brain` | Talk、`AnthropicTest` |
 | UC1-6 | 会話を終える | `ToolRules`、`VoiceRules` | Talk |
@@ -21,11 +21,11 @@
 | UC4-3、UC4-4 | 記憶の棚を見る・直す・消す | `MemoryRules`、`ui/memory` | Twin |
 | UC4-5 | 声で「忘れて」と頼む | `MemoryRules`、`Law` | Twin |
 | UC5-1 | 時間割 | `TimetableMath`、`ui/timetable` | Quiet |
-| UC5-9 | 声でタイマーをかける | `TimerRules`、`AlarmClock`、`Bell` | Quiet |
-| UC6-1〜UC6-3 | 聞かないモード | `QuietRules` | Quiet、`WholeBodyTest` |
+| UC5-9 | 声でタイマーをかける | `TimerRules`、`Spine`、`AlarmClock`、`Bell` | Quiet、`SomaTest` |
+| UC6-1〜UC6-3 | 聞かないモード | `QuietRules`、`Spine` | Quiet、`SomaTest`、`WholeBodyTest` |
 | UC6-4 | 聞いているときの表示 | 姿勢 `Standing`、`Footing` | Quiet、`WholeBodyTest` |
 | UC8-1 | アプリを開いて話す | `ui/conversation` | `WholeBodyTest` |
 | UC8-2 | 既定アシスタント・電源ボタン長押し | `door/CallActivity` | 実機で確かめる |
-| UC8-3 | ウェイクワード（名前で呼ぶ） | `TwinRules`、`NameEar` | Twin、`NameMatcherTest`、`EarOrganTest` |
+| UC8-3 | ウェイクワード（名前で呼ぶ） | `TwinRules`、`InnerEar` | Twin、`NameMatcherTest`、`EarOrganTest` |
 | UC8-5 | クイック設定のタイル（ウィジェットとイヤホンは後） | `door/TalkTile` | 実機で確かめる |
-| UC10-1 | 録音を残さない | `NameEar`、`TalkEar` | 録音をファイルに書くコードがない |
+| UC10-1 | 録音を残さない | `InnerEar`、`TalkEar` | 録音をファイルに書くコードがない |

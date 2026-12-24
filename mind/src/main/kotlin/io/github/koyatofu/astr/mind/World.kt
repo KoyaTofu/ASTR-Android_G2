@@ -31,6 +31,8 @@ data class World(
     val reply: Reply? = null,
     /** 声の返事が出るまでに、どこで何秒かかったか。いちばん新しいもの。 */
     val pace: Pace? = null,
+    /** 前の返事を話の途中で止められたとき、どこまで声に出していたか。次に考えてもらうときに伝える。 */
+    val cutAfter: String? = null,
     val notice: Notice? = null,
     val troubles: Int = 0,
     val draft: Boolean = false,
@@ -92,6 +94,10 @@ data class Voice(
     /** 声の会話中か。聞く、考える、話すを繰り返している間は、ずっと true。 */
     val on: Boolean = false,
     val listening: Listening? = null,
+    /** 考えたり話したりしながら聞いている耳の番号。 */
+    val aside: Long? = null,
+    /** この返事で、もう声に出した言葉。 */
+    val said: String = "",
     /** 言うことの列。先頭を今言っている。 */
     val saying: List<Saying> = emptyList(),
     val sayingDue: Instant? = null,
@@ -109,8 +115,15 @@ data class Listening(
     /** 無言のまま、声の会話を終える時刻。 */
     val silenceAt: Instant? = null,
     /** 話し始めたのに、耳が黙り込んだとみなす時刻。 */
-    val stuckAt: Instant? = null
+    val stuckAt: Instant? = null,
+    /** 割り込まれたときの、出だしの言葉。この耳が開く前に聞こえたもの。 */
+    val opening: Opening? = null,
+    /** 出てきそうな言葉。同じ読みの別の言葉に化けないように、耳に渡す。 */
+    val hints: List<String> = emptyList()
 )
+
+/** 割り込みの出だし。[due] までに続きが聞こえなければ、これだけで 1 つの発言とみなす。 */
+data class Opening(val text: String, val due: Instant)
 
 /**
  * 声の返事が出るまでにかかった時間。遅いときに、どこで待っているかを見分けるためのもの。

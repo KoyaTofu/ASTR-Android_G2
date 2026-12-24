@@ -24,6 +24,38 @@ internal val END_CONVERSATION = LlmTool(
     }
 )
 
+internal val FIX_HEARING = LlmTool(
+    name = "fix_hearing",
+    description = "「声」の発言が同じ読みの別の言葉に化けていたとき、画面と議事録の字を直す。" +
+        "返事を全部書き終えた後に、続けて 1 回だけ使う。返事より先には使わない。" +
+        "化けていなければ使わない。使ったことは、返事で言わない。",
+    inputSchema = buildJsonObject {
+        put("type", "object")
+        putJsonObject("properties") {
+            putJsonObject("fixes") {
+                put("type", "array")
+                putJsonObject("items") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        line("heard", "化けた所。発言にある字のまま。例：理住む")
+                        line("meant", "正しい字。例：リズム")
+                        line("reading", "正しい言葉の読み。ひらがなだけ。例：りずむ")
+                    }
+                    putJsonArray("required") {
+                        add("heard")
+                        add("meant")
+                        add("reading")
+                    }
+                }
+            }
+        }
+        putJsonArray("required") { add("fixes") }
+    }
+)
+
+/** 返事を言い終えていれば、結果を聞かずに終えてよい道具。頭脳をもう一度呼ばずに済む。 */
+internal val LAST_TOOLS = setOf(END_CONVERSATION.name, FIX_HEARING.name)
+
 internal val START_QUIET_MODE = LlmTool(
     name = "start_quiet_mode",
     description = "聞かないモードを始める。マイクを閉じ、声も出さなくなる。" +
@@ -252,7 +284,7 @@ private fun JsonObjectBuilder.category(choices: List<MemoryCategory> = TWIN_CATE
 
 /** 道具の一覧。毎回同じ順で送り、キャッシュを外さない。 */
 internal val TOOLS = listOf(
-    END_CONVERSATION, START_QUIET_MODE, START_TIMER, STOP_TIMER, CHANGE_SPEECH,
+    END_CONVERSATION, FIX_HEARING, START_QUIET_MODE, START_TIMER, STOP_TIMER, CHANGE_SPEECH,
     REMEMBER, REVISE, FORGET, CONFIRM, CANCEL, LIST, READ, FIND
 )
 

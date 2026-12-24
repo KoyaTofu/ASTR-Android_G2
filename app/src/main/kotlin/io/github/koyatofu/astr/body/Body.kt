@@ -5,7 +5,7 @@ import io.github.koyatofu.astr.body.brain.Anthropic
 import io.github.koyatofu.astr.body.brain.Brain
 import io.github.koyatofu.astr.body.ear.EarModel
 import io.github.koyatofu.astr.body.ear.EarOrgan
-import io.github.koyatofu.astr.body.ear.NameEar
+import io.github.koyatofu.astr.body.ear.InnerEar
 import io.github.koyatofu.astr.body.ear.TalkEar
 import io.github.koyatofu.astr.body.mouth.Manners
 import io.github.koyatofu.astr.body.mouth.Mouth
@@ -66,7 +66,7 @@ class Body(app: Application, lock: Lock = KeystoreLock(), aiUrl: String = AI_URL
 
     /** 閉じるものと足場を先に、時間のかかるものを後に置く。 */
     private val organs = listOf(
-        EarOrgan(talkEar, NameEar(app, earModel), soma, scope),
+        EarOrgan(talkEar, InnerEar(app, earModel), soma, scope),
         Mouth(app, Speech(app), soma, scope),
         Manners(app),
         footing,

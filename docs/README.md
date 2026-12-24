@@ -7,7 +7,7 @@
 | ユースケース一覧 | [usecases.md](design/usecases.md) | 利用者ができること（初代から引き継ぎ） |
 | 全体の設計 | [architecture.md](design/architecture.md) | 心と姿勢の仕組み。まずこれを読む |
 | 器官の作り方 | [architecture-base.md](design/architecture-base.md) | ファイルの置き場所と、足し方 |
-| 名前で呼ぶ仕組み | [voice-wake.md](design/voice-wake.md) | 名前の聞き分け方、試した結果、制約 |
+| 名前で呼ぶ仕組みと、割り込む仕組み | [voice-wake.md](design/voice-wake.md) | 名前と割り込みの聞き分け方、試した結果、制約 |
 | コア部品一覧 | [core-parts.md](design/core-parts.md) | C の番号と、二代目での場所 |
 | 台帳 | [ledger.md](design/ledger.md) | ユースケースと、場所、テスト |
 | 基本の会話 | [basic-conversation.md](specs/basic-conversation.md) | 会話の動きの仕様書 |

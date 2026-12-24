@@ -49,12 +49,18 @@ private fun World.circumstances(day: Day, rows: List<Line>): String {
     return listOfNotNull(
         if (voice.on) VOICE_MODE else TEXT_MODE,
         situation(),
+        cutAfter?.let(::cutNote),
         finishedTools.ifEmpty { null }?.joinToString("\n", prefix = "$FINISHED_TOOLS\n"),
         held.ifEmpty { null }?.joinToString("\n", prefix = "$HELD\n", postfix = "\n$HELD_RULE") {
             "・${it.sentText(zone)}"
         },
         GREETING.takeIf { day.lines.none { it.speaker == Speaker.USER } }
     ).joinToString("\n")
+}
+
+private fun cutNote(said: String): String {
+    val where = if (said.isBlank()) CUT_AT_ONCE else "$CUT_AFTER「${said.takeLast(CUT_LENGTH)}」"
+    return "$where\n$CUT_RULE"
 }
 
 private fun messagesOf(rows: List<Line>, zone: ZoneId): List<LlmMessage> {
@@ -128,8 +134,13 @@ internal fun personalityRequest(answers: PersonalityAnswers) = LlmRequest(
 )
 
 private fun Line.sentText(zone: ZoneId) = when (speaker) {
-    Speaker.USER -> "[${TIME.format(at.atZone(zone))}] $text"
+    Speaker.USER -> "[${TIME.format(at.atZone(zone))} ${input.word()}] $text"
     Speaker.TWIN -> text
+}
+
+private fun InputKind.word() = when (this) {
+    InputKind.VOICE -> "声"
+    InputKind.TEXT -> "文字"
 }
 
 private fun Day.unsummarized() = lines.filter { it.id > (summarizedUntil ?: 0) }
@@ -151,10 +162,25 @@ private const val INSTRUCTION =
         "テキストの会話では、必要なら長く答えて構いません。\n" +
         "ユーザーが「おやすみ」「またね」などで会話を終える意思を示したら、" +
         "短くあいさつしてから end_conversation を使います。迷ったら使いません。\n" +
-        "ユーザーの発言の頭の [ ] は、発言した時刻です。" +
-        "今の時刻を知るために使い、返事には付けません。"
+        "ユーザーの発言の頭の [ ] は、発言した時刻と、声か文字かです。" +
+        "今の時刻と、下の読み方のために使い、返事には付けません。\n" +
+        "「声」の発言は、機械が声を文字にしたものです。" +
+        "同じ読みや近い読みの、別の言葉に化けていることがあります" +
+        "（「リズム」が「理住む」、「テンポ」が「店舗」など）。" +
+        "話に合わない言葉があれば、声に出した読みに戻し、話に合う言葉として受け取ります。" +
+        "直したことは言わずに、そのまま答え、答え終えた後に fix_hearing で字も直します。覚えるときは、直した言葉で書きます。" +
+        "合う言葉が 1 つに決まらず、答えが変わるときだけ、短く聞き返します。" +
+        "読みが違う言葉に変えたり、言っていないことを足したりはしません。" +
+        "「文字」の発言は、書いてあるとおりに受け取ります。"
 private const val FINISHED_TOOLS =
     "途中で終わった返事の中で、もう済ませた操作。同じ頼みのために、もう一度しない："
+private const val CUT_LENGTH = 100
+private const val CUT_AT_ONCE = "前の返事は、声に出してすぐか、出す前に、ユーザーが話し始めたので止めた。"
+private const val CUT_AFTER = "前の返事は、途中でユーザーが話し始めたので止めた。声に出したのはここまで："
+private const val CUT_RULE =
+    "今の発言に答えます。止めた話の続きは、頼まれたときだけ話します。" +
+        "話し始めの言葉には、周りの音が混じったり、抜けがあったりします。" +
+        "周りの音を拾っただけのような、意味の取れない発言なら、そのことには触れず、止めた話の続きを短く話します。"
 private const val HELD = "まだ答えていない、前の発言："
 private const val HELD_RULE =
     "今の発言への答えと、前の発言への答えを、1 つの返事にまとめます。" +
@@ -164,6 +190,7 @@ private const val HELD_RULE =
 private const val SUMMARY_INSTRUCTION =
     "双子とユーザーの会話を、後で続きを話すために日本語で短くまとめます。" +
         "決まったこと、約束、名前、数、気持ちを残し、あいさつは省きます。" +
+        "「声」の発言に、同じ読みの別の言葉に化けた所があれば、話に合う言葉で書きます。" +
         "まとめた文だけを、500 字までで返します。"
 private const val GREETING =
     "これは、はじめての会話です。短く自己紹介をして、" +

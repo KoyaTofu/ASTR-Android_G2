@@ -265,4 +265,126 @@ class TalkTest {
         puppet.feel(Event.Called(Door.SCREEN))
         assertTrue(puppet.open().outside)
     }
+
+    @Test
+    fun `話している途中に話しかけられたら_名前を呼ばれなくても止まって聞く`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("昔話をして")
+        puppet.answer("昔々、ある所におじいさんがいました。おばあさんもいました。")
+        assertTrue(puppet.posture.mouth != null)
+        puppet.feel(Event.Said(puppet.posture.mouth!!.id, ok = true))
+
+        puppet.cutIn("ちょっと 待っ て")
+        assertNull(puppet.posture.mouth)
+        puppet.hear("桃太郎がいい")
+        assertEquals("ちょっと待って、桃太郎がいい", puppet.lines.last { it.speaker == Speaker.USER }.text)
+        // 止めた返事も、議事録には全部残る。双子は、どこまで聞いてもらえたかを知っている
+        assertTrue(puppet.lines[1].text.endsWith("おばあさんもいました。"))
+        val told = puppet.ask.request.system.last().text
+        assertTrue(told.contains("昔々、ある所におじいさんがいました。"))
+        assertFalse(told.contains("おばあさんもいました。"))
+
+        puppet.answer("いいよ。")
+        puppet.speakAll()
+        puppet.hear("ありがとう")
+        assertFalse(puppet.ask.request.system.last().text.contains("ユーザーが話し始めた"))
+    }
+
+    @Test
+    fun `考えている間に話しかけられたら_続きも聞いてから答える`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("明日の予定")
+        puppet.cutIn("あと 明後日")
+        puppet.hear("の予定も教えて")
+        val told = puppet.ask.request
+        assertEquals(1, puppet.posture.thinking.size)
+        assertTrue(told.system.last().text.contains("明日の予定"))
+        assertTrue(told.messages.last().text.endsWith("あと明後日、の予定も教えて"))
+    }
+
+    @Test
+    fun `短い割り込みは_続きが聞こえなくても答える`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("昔話をして")
+        puppet.answer("昔々、ある所におじいさんがいました。")
+        puppet.cutIn("今 何 時")
+        puppet.wait(2.seconds)
+        assertEquals("今何時", puppet.lines.last { it.speaker == Speaker.USER }.text)
+        assertEquals(1, puppet.posture.thinking.size)
+    }
+
+    @Test
+    fun `自分の声や相づちでは_止まらない`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("明日は？")
+        puppet.answer("午前中は仕事があって、夕方は空いてるよ。カフェに行く？")
+        val first = puppet.posture
+        puppet.cutIn("午前 中 は 仕事 が あっ て")
+        puppet.cutIn("うん").cutIn("なるほど ね")
+        assertEquals(first, puppet.posture)
+        // 言い終えた文が遅れて聞こえることも、少し聞き違えることもある
+        puppet.feel(Event.Said(first.mouth!!.id, ok = true))
+        puppet.cutIn("仕事 が あっ て 夕方 は 会い てる よ")
+        assertTrue(puppet.posture.mouth != null)
+        // 1 つの返事の間は、同じ耳のまま聞き続ける
+        assertEquals(first.ear, puppet.posture.ear)
+    }
+
+    @Test
+    fun `発言には声か文字かを添え_声の誤変換は読みから受け取らせる`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("理住むゲームの店舗が速い")
+        val voice = puppet.ask.request
+        assertEquals("[2026-12-21(月) 12:00 声] 理住むゲームの店舗が速い", voice.messages.last().text)
+        assertTrue(voice.system.first().text.contains("声に出した読みに戻し"))
+        // 議事録には、聞こえたままを残す
+        assertEquals("理住むゲームの店舗が速い", puppet.lines.first().text)
+        puppet.wish(Wish.EndVoice)
+        puppet.wish(Wish.Send("リズムだよ"))
+        assertEquals("[2026-12-21(月) 12:00 文字] リズムだよ", puppet.ask.request.messages.last().text)
+    }
+
+    @Test
+    fun `話に出ているカタカナの言葉を_耳に手がかりとして渡す`() {
+        puppet.wish(Wish.SetTwin("アスター", TwinColor.entries.first(), TwinShape.entries.first()))
+        puppet.feel(Event.Called(Door.SCREEN)).hear("何の話だっけ")
+        puppet.answer("リズムゲームのテンポの話だよ。")
+        puppet.speakAll()
+        assertEquals(listOf("アスター", "リズムゲーム", "テンポ"), puppet.open().hints)
+    }
+
+    @Test
+    fun `声の誤字は_返事の後に直り_頭脳をもう一度呼ばない`() {
+        puppet.feel(Event.Called(Door.SCREEN)).hear("理住むゲームの店舗が速い")
+        puppet.think(ThoughtPart.Delta("テンポ、上げてみる？"))
+        // 直すのを待たずに話し始めている
+        assertEquals("テンポ、上げてみる？", puppet.posture.mouth?.text ?: puppet.world.reply?.rest)
+        val fixes = """{"fixes":[
+            {"heard":"理住む","meant":"リズム","reading":"りずむ"},
+            {"heard":"店舗","meant":"テンポ","reading":"てんぽ"}]}"""
+        puppet.use("fix_hearing", fixes)
+        assertNull(puppet.world.reply)
+        val line = puppet.lines.first()
+        assertEquals("リズムゲームのテンポが速い", line.text)
+        assertEquals("理住むゲームの店舗が速い", line.heard)
+        assertEquals("テンポ、上げてみる？", puppet.lines.last().text)
+    }
+
+    @Test
+    fun `読みの違う言葉や_文字で書いた発言は_直させない`() {
+        val fix = """{"fixes":[{"heard":"店舗","meant":"テンポ","reading":"てんぽ"}]}"""
+        puppet.wish(Wish.Send("店舗が広い"))
+        puppet.think(ThoughtPart.Delta("いいね。")).use("fix_hearing", fix)
+        assertEquals("店舗が広い", puppet.lines.first().text)
+
+        puppet.feel(Event.Called(Door.SCREEN)).hear("店舗が速い")
+        val other = """{"fixes":[{"heard":"店舗","meant":"ゲーム","reading":"てんぽ"}]}"""
+        puppet.think(ThoughtPart.Delta("いいね。")).use("fix_hearing", other)
+        assertTrue(puppet.lines.none { it.text.contains("ゲーム") || it.heard != null })
+    }
+
+    @Test
+    fun `読みは_かなはそのまま_漢字は長さで確かめる`() {
+        assertTrue(readsAs("理住む", "りずむ") && readsAs("リズム", "りずむ"))
+        assertTrue(readsAs("続ける", "つづける") && readsAs("ラーメン", "らあめん"))
+        assertFalse(readsAs("リズム", "りずみ"))
+        assertFalse(readsAs("テンポ", "てんぽう"))
+        assertFalse(readsAs("店舗", "tenpo"))
+        assertFalse(readsAs("店", "ものすごくながいよみ"))
+    }
 }

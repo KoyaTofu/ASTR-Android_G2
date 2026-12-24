@@ -14,14 +14,14 @@
 | C1-8 | AI の使用量を数える | 心 `Money` | ある |
 | C2-1 | 音声認識 | 器官 `TalkEar` | ある |
 | C2-2 | 音声合成 | 器官 `Mouth`、`Speech` | ある |
-| C2-3 | 話し始め・話し終わりの検出 | `TalkEar`（OS の音声認識が行う）、心 `VoiceRules` | ある（声での割り込みは後） |
+| C2-3 | 話し始め・話し終わりの検出 | `TalkEar`、`SideWatch`（割り込み）、心 `VoiceRules`、`Overhearing` | ある（割り込みは実機で確かめる） |
 | C2-4 | マイク管理 | 姿勢 `Ear`、器官 `EarOrgan` | ある |
 | C2-5 | 音の出口の管理と機械音 | 器官 `Manners`、`Bell`、`Mouth` | ある |
-| C2-6 | ウェイクワードの検出 | 器官 `NameEar` | ある（[名前で呼ぶ仕組み](voice-wake.md)） |
+| C2-6 | ウェイクワードの検出 | 器官 `InnerEar` | ある（[名前で呼ぶ仕組み](voice-wake.md)） |
 | C2-7 | 声の照合 | - | 後 |
 | C3-1 | モード管理 | 心 `World.mode`、`QuietRules` | ある |
 | C3-2 | 時間割の計算 | 心 `TimetableMath` | ある |
-| C3-3 | 決めた時刻に動かす | 姿勢 `alarms`、器官 `AlarmClock` | ある |
+| C3-3 | 決めた時刻に動かす | 姿勢 `alarms`、器官 `AlarmClock`、脊髄 `Spine` | ある |
 | C3-4 | ロック画面の上に全画面で出す | - | 後 |
 | C3-5 | 常駐サービス | 器官 `Footing`、`StandingService`、`RingService` | ある |
 | C3-6 | 条件つきの定期処理 | - | 後 |
