@@ -20,7 +20,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.koyatofu.astr.g2"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"

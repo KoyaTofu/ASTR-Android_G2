@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 向けのバックアップ設定。data_extraction_rules.xml と同じく、どのデータもバックアップしない -->
+<!-- Android 11 以前ののバックアップ設定。data_extraction_rules.xml と同じく、どのデータもバックアップしない -->
 <full-backup-content>
     <exclude domain="root" />
     <exclude domain="file" />

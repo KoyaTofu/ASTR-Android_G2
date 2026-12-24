@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.body.standing
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import io.github.koyatofu.astr.body
@@ -51,11 +52,17 @@ class StandingService : Service() {
     private fun stand(): Boolean {
         val note = body.footing.wanted ?: Standing(Doing.LISTENING, null)
         try {
-            startForeground(
-                Notes.STANDING_ID,
-                body.notes.standing(note),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
+            val notification = body.notes.standing(note)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(
+                    Notes.STANDING_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                )
+            } else {
+                // Android 10 には、マイク用という種類がない。種類がなくてもマイクを使える
+                startForeground(Notes.STANDING_ID, notification)
+            }
         } catch (e: RuntimeException) {
             Log.w("StandingService", "足場に立てない", e)
             return false

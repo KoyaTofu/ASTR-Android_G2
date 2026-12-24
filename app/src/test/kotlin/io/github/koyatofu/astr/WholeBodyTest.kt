@@ -3,6 +3,7 @@ package io.github.koyatofu.astr
 import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -22,7 +23,10 @@ import io.github.koyatofu.astr.body.Body
 import io.github.koyatofu.astr.body.shelf.PaperLock
 import io.github.koyatofu.astr.body.standing.StandingService
 import io.github.koyatofu.astr.mind.ApiKey
+import io.github.koyatofu.astr.mind.Door
 import io.github.koyatofu.astr.mind.Event
+import io.github.koyatofu.astr.mind.Hearing
+import io.github.koyatofu.astr.mind.Notice
 import io.github.koyatofu.astr.mind.Wish
 import java.io.File
 import java.time.Duration
@@ -32,6 +36,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -198,6 +203,25 @@ class WholeBodyTest {
         assertTrue(File(app.filesDir, "shelf").list()!!.any { it.startsWith("talk-") })
     }
 
+    /**
+     * そのバージョンの Android のスマホと同じ耳にする。
+     *
+     * Android 11 までは、端末の中だけでは声を文字にできない。許すまでは声で話せないことも確かめる。
+     */
+    private fun hearAsPhoneOfThisAge(app: RehearsalApplication) {
+        val soma = app.body.soma
+        // Robolectric の耳は、いつも「使えない」になる。起きたときの調べが済んでから変える
+        until { soma.world.value.senses.hearing != Hearing.UNKNOWN }
+        val inside = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val hearing = if (inside) Hearing.INSIDE else Hearing.OUTSIDE_ONLY
+        soma.feel(Event.Sensed { it.copy(hearing = hearing) })
+        if (inside) return
+        soma.feel(Event.Called(Door.SCREEN))
+        until { soma.world.value.notice == Notice.VOICE_LEAVES_DEVICE }
+        assertFalse(soma.world.value.voice.on)
+        soma.feel(Event.Wished(Wish.SetVoiceOutside(true)))
+    }
+
     /** 話し始めたら足場に立ち、画面を閉じても会話が続き、通知の「終える」で足場ごと片付くこと。 */
     @Test
     fun talkGoesOnOutsideTheScreen() {
@@ -211,6 +235,7 @@ class WholeBodyTest {
             soma.feel(Event.Wished(Wish.SaveKey(ApiKey("sk-ant-test-1234"))))
             until { world().self.apiKey != null }
             soma.feel(Event.Wished(Wish.FinishSetup))
+            hearAsPhoneOfThisAge(app)
             soma.feel(Event.Wished(Wish.OpenTalk))
             until { world().voice.on }
 
