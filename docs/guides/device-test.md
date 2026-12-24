@@ -12,7 +12,7 @@ PR ごとに CI が作る試し用の APK を、スマホに入れて試す手�
 
 1. スマホのブラウザで PR を開き、「Checks」から CI の実行を開く。
 2. 下の「Artifacts」にある `astr-debug-apk` を落とす。zip で落ちるので、ファイルアプリで展開する。
-3. `app-debug.apk` を開いてインストールする。初回は、ブラウザかファイルアプリに「不明なアプリのインストール」を許可する。
+3. `app-debug.apk` を開いてインストールする。前の版の上から入れられる（[3 章](#3-署名の鍵をそろえる)）。初回は、ブラウザかファイルアプリに「不明なアプリのインストール」を許可する。
 
 APK は 14 日で消えます。古い PR を試すときは、CI を実行し直します。
 
@@ -72,13 +72,16 @@ APK は 14 日で消えます。古い PR を試すときは、CI を実行し�
 
 ## 3. 署名の鍵をそろえる
 
-APK は、デバッグ用の鍵で署名されます。鍵が前と違うと上書きできず、入れ直すとアプリのデータ（API キーや議事録）が消えます。
+APK は、デバッグ用の鍵で署名されます。鍵が前と同じなら上書きで入り、API キーや議事録が残ります。違うと上書きできず、入れ直すとアプリのデータが消えます。
 
-鍵をそろえるには、リポジトリの Secret `DEBUG_KEYSTORE_BASE64` に、デバッグ用の鍵を Base64 にした文字を入れます。Secret がないときは、CI の実行ごとに別の鍵になります。
+いつもの鍵は、リポジトリの Secret `DEBUG_KEYSTORE_BASE64` に、Base64 の文字で入れます。CI は、APK の署名がいつもの鍵のものかを毎回確かめます。Secret がないときは、実行ごとに別の鍵になり、CI が注意を出します。
 
-1. パソコンで鍵を作る。`keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"`
+Secret は後から読み出せません。鍵をなくしたときは、次の手順で作り直します。作り直した後の 1 回だけは、アプリの入れ直しが要ります。
+
+1. 鍵を作る。`keytool -genkeypair -keystore debug.keystore -storetype PKCS12 -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"`
 2. Base64 にする。`base64 -w0 debug.keystore`（macOS は `base64 -i debug.keystore`）
-3. GitHub のリポジトリの「Settings」→「Secrets and variables」→「Actions」で、`DEBUG_KEYSTORE_BASE64` に貼る。
+3. GitHub の[Secret の画面](https://github.com/KoyaTofu/ASTR-Android_G2/settings/secrets/actions)で、`DEBUG_KEYSTORE_BASE64` に貼る。
+4. `.github/workflows/ci.yml` の `EXPECTED` を、新しい鍵の SHA-256 の指紋に変える。
 
 - この鍵はデバッグ版だけに使います。ストアに出す版の鍵とは別にします。
-- `debug.keystore` はリポジトリに入れません。
+- 鍵も、Base64 の文字も、リポジトリに入れません。
