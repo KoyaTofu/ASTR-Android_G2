@@ -66,7 +66,7 @@ class Notes(private val context: Context, private val clock: Clock) : Organ {
                     .addAction(R.string.notify_stop_waiting, StandingService.STOP_WAITING)
 
             Doing.SPEAKING ->
-                note.addAction(R.string.conversation_stop, StandingService.TALK)
+                note.addAction(R.string.conversation_stop, StandingService.HUSH)
                     .addAction(R.string.conversation_end, StandingService.END)
 
             Doing.LISTENING, Doing.THINKING ->

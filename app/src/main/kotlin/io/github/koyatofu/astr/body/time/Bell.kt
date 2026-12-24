@@ -25,12 +25,8 @@ class Bell(
     private var player: MediaPlayer? = null
     private var ringing = false
 
-    override fun take(posture: Posture) = settle(posture.ringing)
-
-    /** 時刻が来た。急ぎなので、心の答えを待たずにまず鳴らす。後で必ず [settle] で心に合わせる。 */
-    fun ringFirst() = settle(true)
-
-    fun settle(ring: Boolean) {
+    override fun take(posture: Posture) {
+        val ring = posture.ringing.isNotEmpty()
         if (ring == ringing) return
         ringing = ring
         if (ring) ring() else stop()

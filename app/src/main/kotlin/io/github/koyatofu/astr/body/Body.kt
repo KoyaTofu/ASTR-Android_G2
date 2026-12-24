@@ -37,11 +37,11 @@ import okhttp3.OkHttpClient
 class Body(app: Application, lock: Lock = KeystoreLock(), aiUrl: String = AI_URL) {
     /** 体の中のことは、どれもメインスレッドで 1 つずつ起きる。重い仕事だけを外に出す。 */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val soma = Soma(scope, Clock.System)
+    val soma = Soma(scope, Clock.System, Dispatchers.Default)
 
     val notes = Notes(app, Clock.System)
     val alarms = AlarmClock(app)
-    val bell = Bell(app, notes, alarms::canBeExact)
+    private val bell = Bell(app, notes, alarms::canBeExact)
     private val earModel = EarModel(app)
     private val talkEar = TalkEar(app)
     val feelers = Feelers(app, alarms, talkEar, earModel, soma, scope)

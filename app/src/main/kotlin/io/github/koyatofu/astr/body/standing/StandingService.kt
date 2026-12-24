@@ -82,6 +82,7 @@ class StandingService : Service() {
 
     private fun eventOf(action: String?): Event? = when (action) {
         TALK -> Event.Called(Door.NOTIFICATION)
+        HUSH -> Event.Wished(Wish.StopSpeaking)
         END -> Event.Wished(Wish.EndVoice)
         STOP_WAITING -> Event.Wished(Wish.ListenForName(false))
         RELEASE -> Event.Wished(Wish.Release(confirmed = false))
@@ -90,6 +91,7 @@ class StandingService : Service() {
 
     companion object {
         const val TALK = "io.github.koyatofu.astr.TALK"
+        const val HUSH = "io.github.koyatofu.astr.HUSH"
         const val END = "io.github.koyatofu.astr.END"
         const val STOP_WAITING = "io.github.koyatofu.astr.STOP_WAITING"
         const val RELEASE = "io.github.koyatofu.astr.RELEASE"

@@ -13,18 +13,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 頼んでおいた時刻に起こされた。 */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val body = context.body
-        if (intent.action == BELL) body.bell.ringFirst()
-        finishLater(context) {
-            val world = body.soma.feelAndWait(Event.Tick)
-            // もう止めたタイマーだったら、先に鳴らしたのを止める
-            body.bell.settle(world.rangAt.isNotEmpty())
+        val event = when (intent.action) {
+            BELL -> Event.Rang(intent.getLongExtra(TIMER, 0))
+            else -> Event.Tick
         }
+        finishLater(context) { context.body.soma.feelAndWait(event) }
     }
 
     companion object {
         const val BELL = "io.github.koyatofu.astr.BELL"
         const val LOOK = "io.github.koyatofu.astr.LOOK"
+        const val TIMER = "timer"
     }
 }
 

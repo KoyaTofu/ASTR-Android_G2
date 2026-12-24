@@ -16,7 +16,8 @@ data class Posture(
     val ready: Boolean = false,
     val thinking: Set<Ask> = emptySet(),
     val trial: KeyTrial? = null,
-    val ringing: Boolean = false,
+    /** 鳴っているべきタイマー。 */
+    val ringing: Set<Long> = emptySet(),
     /** 眠っていても OS に起こしてもらう時刻。 */
     val alarms: Set<Alarm> = emptySet(),
     /** 起きている間に、次に [Event.Tick] を届けてほしい時刻。 */
@@ -52,7 +53,7 @@ sealed interface Ear {
 sealed interface Alarm {
     val at: Instant
 
-    /** 時刻ちょうどに鳴らすタイマー。体は、心を待たずにまず鳴らす。 */
+    /** 時刻ちょうどに鳴らすタイマー。時刻が来たら [Event.Rang] が届く。 */
     data class Bell(val id: Long, override val at: Instant) : Alarm
 
     /** 聞かないモードなどを見直す。少し遅れてもよい。 */
@@ -87,7 +88,7 @@ fun postureOf(world: World): Posture = with(world) {
         ready = voice.on,
         thinking = listOfNotNull(reply?.ask, folding?.ask, pondering?.ask).toSet(),
         trial = keyTrial,
-        ringing = rangAt.isNotEmpty(),
+        ringing = rangAt.keys,
         alarms = alarmsOf(this),
         wake = nextMoment(this),
         shelf = shelf.pagesOf(this),

@@ -130,9 +130,9 @@ class QuietTest {
         puppet.wish(Wish.BeQuiet(null))
         assertTrue(puppet.posture.alarms.any { it is Alarm.Bell })
         puppet.wait(3.minutes)
-        assertTrue(puppet.posture.ringing)
+        assertTrue(puppet.posture.ringing.isNotEmpty())
         puppet.wait(5.minutes)
-        assertTrue(!puppet.posture.ringing)
+        assertTrue(puppet.posture.ringing.isEmpty())
         assertEquals("パスタ", puppet.posture.missedNotes.single().label)
     }
 
@@ -142,7 +142,7 @@ class QuietTest {
         puppet.wait(1.minutes)
         puppet.wish(Wish.StopTimer(null))
         val next = Puppet(puppet.world.self, puppet.now)
-        assertTrue(!next.posture.ringing && next.posture.missedNotes.isEmpty())
+        assertTrue(next.posture.ringing.isEmpty() && next.posture.missedNotes.isEmpty())
         puppet.assertRefused(Wish.StopTimer(null), "鳴っているタイマーがない")
     }
 

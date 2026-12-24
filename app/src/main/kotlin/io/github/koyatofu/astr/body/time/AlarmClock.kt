@@ -55,7 +55,9 @@ class AlarmClock(private val context: Context) : Organ {
         return PendingIntent.getBroadcast(
             context,
             bell?.id?.toInt() ?: 0,
-            Intent(context, AlarmReceiver::class.java).setAction(action),
+            Intent(context, AlarmReceiver::class.java)
+                .setAction(action)
+                .putExtra(AlarmReceiver.TIMER, bell?.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }

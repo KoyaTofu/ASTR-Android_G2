@@ -57,6 +57,18 @@ class LawsTest {
             // 閉じた耳が開くのは、開けてよいことが棚に残った後だけ
             if (before.sealed && !after.sealed) assertTrue(event is Event.Shelved && event.ok)
 
+            // 反射は、鳴らす・黙る・閉じるの向きにだけ曲げる。心が追いついても、黙ったものは話し直さない
+            reflexOf(event)?.let { reflex ->
+                val calm = postureOf(before)
+                val bent = reflex(calm)
+                assertTrue(bent.ear == calm.ear || bent.ear == Ear.Closed)
+                assertTrue(bent.mouth == calm.mouth || bent.mouth == null)
+                assertTrue(bent.sealed || !calm.sealed)
+                if (event !is Event.Rang) assertTrue(calm.ringing.containsAll(bent.ringing))
+                val hushed = calm.mouth?.id.takeIf { bent.mouth == null }
+                assertTrue(hushed == null || posture.mouth?.id != hushed)
+            }
+
             // 時刻の来たタイマーは、黙って消えない
             before.self.timers.filter { it.dueAt <= after.at }.forEach { timer ->
                 val stopped = (event is Event.Wished && event.wish is Wish.StopTimer) ||
@@ -64,7 +76,7 @@ class LawsTest {
                 val known = timer.id in after.rangAt || timer in after.missed
                 assertTrue("消えたタイマー $timer", stopped || known)
             }
-            assertEquals(after.rangAt.isNotEmpty(), posture.ringing)
+            assertEquals(after.rangAt.keys, posture.ringing)
 
             // 返事待ちの行は、待っている返事と一対一
             val lines = after.days.values.flatMap { it.lines }
@@ -112,7 +124,11 @@ class LawsTest {
                     Event.Began(posture.mouth?.id ?: 0)
                 }
 
-                else -> Event.Tick
+                else -> if (random.nextBoolean()) {
+                    Event.Tick
+                } else {
+                    Event.Rang(world.self.timers.randomOrNull(random)?.id ?: 0)
+                }
             }
         }
 

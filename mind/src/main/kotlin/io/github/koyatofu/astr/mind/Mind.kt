@@ -63,7 +63,8 @@ private fun Moment.receive(event: Event) {
 
         is Event.Recalled -> recall(event.pages)
 
-        Event.Tick -> Unit
+        // 過ぎた時間の分は、もう片付けてある
+        Event.Tick, is Event.Rang -> Unit
 
         is Event.Sensed -> change { copy(senses = event.change(senses)) }
 

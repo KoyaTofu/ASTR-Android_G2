@@ -23,6 +23,9 @@ sealed interface Event {
     /** 時がたった。[Posture.wake] に頼んだ時刻が来ると届く。 */
     data object Tick : Event
 
+    /** 目覚ましに頼んだ、タイマー [id] の時刻が来た。 */
+    data class Rang(val id: Long) : Event
+
     /** 周りの様子が変わった。 */
     data class Sensed(val change: (Senses) -> Senses) : Event
 
