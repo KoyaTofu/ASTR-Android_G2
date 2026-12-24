@@ -3,14 +3,10 @@ package io.github.koyatofu.astr.ui.conversation
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,7 +69,9 @@ import io.github.koyatofu.astr.mind.Source
 import io.github.koyatofu.astr.mind.Speaker
 import io.github.koyatofu.astr.ui.VOICE_PERMISSIONS
 import io.github.koyatofu.astr.ui.VoiceOutsideDialog
+import io.github.koyatofu.astr.ui.rememberAsker
 import io.github.koyatofu.astr.ui.rememberLinkOpener
+import io.github.koyatofu.astr.ui.rememberPlaceAsker
 import io.github.koyatofu.astr.ui.screenModel
 import io.github.koyatofu.astr.ui.theme.AstrColors
 import io.github.koyatofu.astr.ui.theme.AstrTheme
@@ -95,7 +93,13 @@ fun ConversationRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
-    val startVoice = rememberVoiceStarter(viewModel::onStartVoice)
+    // 断られていても、心が案内を出す
+    val startVoice = rememberAsker(
+        Manifest.permission.RECORD_AUDIO,
+        VOICE_PERMISSIONS,
+        viewModel::onStartVoice
+    )
+    val askPlace = rememberPlaceAsker()
     ConversationScreen(
         uiState = uiState,
         actions = ConversationActions(
@@ -111,6 +115,7 @@ fun ConversationRoute(
             onDismissProblem = viewModel::onDismissProblem,
             onStartVoice = { startVoice(false) },
             onAllowMicrophone = { startVoice(true) },
+            onAllowPlace = askPlace,
             onStopSpeaking = viewModel::onStopSpeaking,
             onEndVoice = viewModel::onEndVoice,
             onDraftChanged = viewModel::onDraftChanged,
@@ -127,44 +132,6 @@ fun ConversationRoute(
     )
 }
 
-/**
- * マイクの権限がなければ Android に聞いてから、声の会話を始める。
- *
- * 前に断られていると、Android は何も出さずに断る。そのとき案内から押していたら（引数が true）、設定を開く。
- */
-@Composable
-private fun rememberVoiceStarter(onStartVoice: () -> Unit): (Boolean) -> Unit {
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-    var fromNotice by remember { mutableStateOf(false) }
-    var couldAskAgain by remember { mutableStateOf(false) }
-    fun canAskAgain() =
-        activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { granted ->
-        val refused = granted[Manifest.permission.RECORD_AUDIO] == false
-        // 前も今も聞き直せないなら、Android は確認を出していない
-        if (refused && fromNotice && !couldAskAgain && !canAskAgain()) {
-            context.startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null)
-                )
-            )
-        }
-        // 断られていれば、窓口係が案内を出す
-        onStartVoice()
-    }
-    return { pressedNotice ->
-        fromNotice = pressedNotice
-        couldAskAgain = canAskAgain()
-        val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) onStartVoice() else launcher.launch(VOICE_PERMISSIONS)
-    }
-}
-
 /** 会話の画面で押せるもの。 */
 data class ConversationActions(
     val onOpenSettings: () -> Unit = {},
@@ -179,6 +146,7 @@ data class ConversationActions(
     val onDismissProblem: () -> Unit = {},
     val onStartVoice: () -> Unit = {},
     val onAllowMicrophone: () -> Unit = {},
+    val onAllowPlace: () -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
     val onEndVoice: () -> Unit = {},
     val onDraftChanged: (String) -> Unit = {},
@@ -471,6 +439,9 @@ private fun Notice.text(): Int = when (this) {
     Notice.NO_CREDIT -> R.string.notice_no_credit
     Notice.SPEND_LIMIT -> R.string.notice_spend_limit
     Notice.STORAGE_FAILED -> R.string.notice_storage
+    Notice.PLACE_PERMISSION -> R.string.notice_place_permission
+    Notice.NO_SHOP_KEY -> R.string.notice_no_shop_key
+    Notice.SHOP_KEY_REJECTED -> R.string.notice_shop_key_rejected
     Notice.SELF_LOST -> R.string.notice_self_lost
 }
 
@@ -478,10 +449,15 @@ private fun Notice.text(): Int = when (this) {
 private fun NoticeButton(notice: Notice, actions: ConversationActions) {
     val openLink = rememberLinkOpener()
     val (text, onClick) = when (notice) {
-        Notice.NO_API_KEY, Notice.API_KEY_REJECTED ->
+        Notice.NO_API_KEY,
+        Notice.API_KEY_REJECTED,
+        Notice.NO_SHOP_KEY,
+        Notice.SHOP_KEY_REJECTED ->
             R.string.notice_open_settings to actions.onOpenSettings
 
         Notice.MIC_PERMISSION -> R.string.notice_allow to actions.onAllowMicrophone
+
+        Notice.PLACE_PERMISSION -> R.string.notice_allow to actions.onAllowPlace
 
         Notice.VOICE_LEAVES_DEVICE ->
             R.string.notice_voice_outside_change to actions.onAskVoice
@@ -568,9 +544,11 @@ private fun SourceList(sources: List<Source>) {
             color = AstrColors.Muted
         )
         sources.forEach { source ->
-            // 見出しは書いた人が決められるので、どこのページかも見せる
+            // 見出しは書いた人が決められるので、どこのページかも見せる。
+            // Google の地図の情報は、決まりどおりの名前で「Google Maps」と示す
+            val site = if (source.site == MAPS_SITE) "Google Maps" else source.site
             Text(
-                "${source.title}（${source.site}）",
+                "${source.title}（$site）",
                 style = MaterialTheme.typography.bodySmall,
                 color = AstrColors.Listening,
                 maxLines = 2,
@@ -651,6 +629,7 @@ private fun Instant.toDay(): String = DAY.format(toJavaInstant().atZone(ZoneId.s
 
 private val DAY = DateTimeFormatter.ofPattern("M/d")
 
+private const val MAPS_SITE = "maps.google.com"
 private const val BILLING_URL = "https://console.anthropic.com/settings/billing"
 private const val LIMITS_URL = "https://console.anthropic.com/settings/limits"
 

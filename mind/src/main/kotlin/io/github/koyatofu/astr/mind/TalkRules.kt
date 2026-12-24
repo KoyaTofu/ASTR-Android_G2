@@ -231,7 +231,7 @@ private fun Moment.nudge(reply: Reply, note: String) {
 private fun Reply.onlySaysKept() = !recorded && nudges == 0 && saysKept(text)
 
 /** 調べ始めた。黙って待たせないように、まだ何も言っていなければ、ひとこと言う。 */
-private fun Moment.search() {
+internal fun Moment.search() {
     flushRest()
     if (w.reply?.spoke == false) addSentence(FallbackLines.LOOKING)
     val reply = w.reply ?: return
@@ -306,7 +306,19 @@ private fun Moment.endRound(failure: Failure?, done: ThoughtPart.Done? = null) {
 
 /** 道具を使い、結果を持って次の回へ進む。使うのも心の中なので、途中で割り込まれない。 */
 private fun Moment.useTools(before: Reply, raw: JsonArray?) {
-    val results = before.calls.map { call -> ToolResult(call.id, use(call)) }
+    val errands = mutableMapOf<Int, Errand>()
+    val results = before.calls.mapIndexed { i, call ->
+        if (call.name !in ERRAND_TOOLS) return@mapIndexed ToolResult(call.id, use(call))
+        when (val trip = setOut(call, twin)) {
+            is Trip.Stay -> ToolResult(call.id, trip.reason)
+
+            is Trip.Out -> {
+                errands[i] = trip.errand
+                ToolResult(call.id, "")
+            }
+        }
+    }
+    if (errands.isNotEmpty()) return awaitErrands(Outing(results, errands, raw))
     val reply = w.reply ?: return
     // もう話し終えていれば、結果を聞かなくてよい道具のために聞き直さない
     val answered = reply.spoke && !reply.looking && !reply.leaked
@@ -319,7 +331,7 @@ private fun Moment.useTools(before: Reply, raw: JsonArray?) {
 }
 
 /** 届いたものと道具の結果を足して、続きを考えてもらう。 */
-private fun Moment.nextRound(reply: Reply, raw: JsonArray?, results: List<ToolResult>) {
+internal fun Moment.nextRound(reply: Reply, raw: JsonArray?, results: List<ToolResult>) {
     if (reply.round + 1 >= MAX_ROUNDS) {
         // 黙って終わると、頼みが済んだのか分からない
         change { copy(reply = reply.copy(overloaded = true)) }
@@ -422,7 +434,7 @@ private fun Reply.sources(): List<Source> = if (looking ||
 ) {
     emptyList()
 } else {
-    cited.ifEmpty { found }.distinctBy { it.url }.take(MAX_SOURCES)
+    (shops + cited.ifEmpty { found }).distinctBy { it.url }.take(MAX_SOURCES)
 }
 
 internal fun Moment.passReply() {

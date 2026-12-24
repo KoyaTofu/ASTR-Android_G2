@@ -47,8 +47,10 @@ class Footing(
 
             // 解除や再開の途中で、ほしい形が変わったときもここに来る
             service != null -> if (standing != shown) {
+                // 場所を使う許可が後から付いたら、画面の外でも見られるように立ち直す
+                val widen = standing.place && shown?.place == false
                 shown = standing
-                notes.showStanding(standing)
+                if (widen) service.stand() else notes.showStanding(standing)
             }
 
             visible() -> start()

@@ -223,6 +223,24 @@ internal val CANCEL = LlmTool(
     inputSchema = schema {}
 )
 
+internal val CURRENT_AREA = LlmTool(
+    name = "current_area",
+    description = "ユーザーが今いる市区町村の名前を調べる。" +
+        "「ここの天気は？」のように、今いる所で答えが変わることを聞かれたときだけ使う。" +
+        "地域の名前を言われたときや、場所に関わらない話では使わない。" +
+        "天気などは、この結果の地域を入れて、続けてインターネットで調べる。",
+    inputSchema = schema {}
+)
+internal val FIND_NEARBY = LlmTool(
+    name = "find_nearby",
+    description = "ユーザーが今いる所の近くで、店や施設を探す。名前、住所、距離が分かる。" +
+        "「近くのコンビニは？」のように、近くの店や施設を聞かれたときだけ使う。" +
+        "営業時間、評価、値段は分からない。同じ頼みで何度も使わない。",
+    inputSchema = schema("query") {
+        line("query", "探すもの。短い言葉だけにする。例：コンビニ、ラーメン、薬局")
+    }
+)
+
 private fun schema(vararg required: String, properties: JsonObjectBuilder.() -> Unit) =
     buildJsonObject {
         put("type", "object")
@@ -285,8 +303,11 @@ private fun JsonObjectBuilder.category(choices: List<MemoryCategory> = TWIN_CATE
 /** 道具の一覧。毎回同じ順で送り、キャッシュを外さない。 */
 internal val TOOLS = listOf(
     END_CONVERSATION, FIX_HEARING, START_QUIET_MODE, START_TIMER, STOP_TIMER, CHANGE_SPEECH,
-    REMEMBER, REVISE, FORGET, CONFIRM, CANCEL, LIST, READ, FIND
+    REMEMBER, REVISE, FORGET, CONFIRM, CANCEL, LIST, READ, FIND, CURRENT_AREA, FIND_NEARBY
 )
+
+/** 体が見てくるまで、結果を待つ道具。 */
+internal val ERRAND_TOOLS = setOf(CURRENT_AREA.name, FIND_NEARBY.name)
 
 /** 読むだけで、何も変えない道具。 */
 internal val READING_TOOLS = setOf(LIST.name, READ.name, FIND.name)

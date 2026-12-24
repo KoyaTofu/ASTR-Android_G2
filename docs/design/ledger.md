@@ -15,6 +15,7 @@
 | UC1-9 | 調べもの・学習相手 | `TalkRules`、`Prompts`、`Law`、`AnthropicStream` | Talk、`AnthropicTest`、`WholeBodyTest` |
 | UC1-10 | 後からお知らせ（調べた答えだけ） | `TalkRules`、姿勢 `News`、`Notes` | Talk |
 | UC2-1〜UC2-6 | はじめて使う日 | `TwinRules`、`ui/onboarding` | Twin、`WholeBodyTest` |
+| - | 今いる場所で答える（天気、近くの店） | `Errands`、器官 `Scout`、`Whereabouts`、`Places` | `ErrandsTest`、`PlacesTest`、`WholeBodyTest` |
 | UC2-7 | API キーの入力 | `TwinRules`、`ui/settings` | Twin、`AnthropicTest`、`WholeBodyTest` |
 | UC2-8 | 今月の使用量 | `Self.kt` の `Money` | Twin |
 | UC3-1 | 頼めば話し方が変わる | `ToolRules`、`TwinRules` | Twin |

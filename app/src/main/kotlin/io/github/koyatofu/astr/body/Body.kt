@@ -11,6 +11,10 @@ import io.github.koyatofu.astr.body.mouth.Manners
 import io.github.koyatofu.astr.body.mouth.Mouth
 import io.github.koyatofu.astr.body.mouth.Speech
 import io.github.koyatofu.astr.body.notify.Notes
+import io.github.koyatofu.astr.body.place.AppBadge
+import io.github.koyatofu.astr.body.place.Places
+import io.github.koyatofu.astr.body.place.Scout
+import io.github.koyatofu.astr.body.place.Whereabouts
 import io.github.koyatofu.astr.body.shelf.KeystoreLock
 import io.github.koyatofu.astr.body.shelf.Lock
 import io.github.koyatofu.astr.body.shelf.Shelf
@@ -34,7 +38,12 @@ import okhttp3.OkHttpClient
  *
  * 器官を足すときは、ここに 1 行足す。ほかの器官も、心も、変えなくてよい。
  */
-class Body(app: Application, lock: Lock = KeystoreLock(), aiUrl: String = AI_URL) {
+class Body(
+    app: Application,
+    lock: Lock = KeystoreLock(),
+    aiUrl: String = AI_URL,
+    placesUrl: String = PLACES_URL
+) {
     /** 体の中のことは、どれもメインスレッドで 1 つずつ起きる。重い仕事だけを外に出す。 */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val soma = Soma(scope, Clock.System, Dispatchers.Default)
@@ -44,7 +53,8 @@ class Body(app: Application, lock: Lock = KeystoreLock(), aiUrl: String = AI_URL
     private val bell = Bell(app, notes, alarms::canBeExact)
     private val earModel = EarModel(app)
     private val talkEar = TalkEar(app)
-    val feelers = Feelers(app, alarms, talkEar, earModel, soma, scope)
+    private val whereabouts = Whereabouts(app)
+    val feelers = Feelers(app, alarms, whereabouts, talkEar, earModel, soma, scope)
     val footing = Footing(app, notes, feelers::visible)
     private val shelf = Shelf(
         File(app.filesDir, "shelf"),
@@ -74,7 +84,8 @@ class Body(app: Application, lock: Lock = KeystoreLock(), aiUrl: String = AI_URL
         alarms,
         notes,
         shelf,
-        Brain(Anthropic(http, aiUrl.toHttpUrl()), soma, scope)
+        Brain(Anthropic(http, aiUrl.toHttpUrl()), soma, scope),
+        Scout(whereabouts, Places(http, placesUrl.toHttpUrl(), AppBadge.of(app)), soma, scope)
     )
 
     fun wakeUp() {
@@ -88,5 +99,6 @@ class Body(app: Application, lock: Lock = KeystoreLock(), aiUrl: String = AI_URL
 
     private companion object {
         const val AI_URL = "https://api.anthropic.com/"
+        const val PLACES_URL = "https://places.googleapis.com/"
     }
 }

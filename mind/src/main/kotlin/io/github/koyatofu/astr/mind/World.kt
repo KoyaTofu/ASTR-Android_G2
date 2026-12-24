@@ -60,6 +60,8 @@ data class World(
     val forgetting: Forgetting? = null,
     val keyTrial: KeyTrial? = null,
     val keyStatus: KeyStatus = KeyStatus.NotChecked,
+    /** 入れたお店探しの API キーを、確かめた結果。 */
+    val shopKeyStatus: KeyStatus = KeyStatus.NotChecked,
     val budgetNotice: BudgetNotice? = null,
     val lesson: Lesson? = null,
     /** 利用者の最後の望みと、その答え。 */
@@ -177,7 +179,12 @@ data class Reply(
     val swayed: Boolean = false,
     /** 読んだページと、答えのもとにしたページ。 */
     val found: List<Source> = emptyList(),
-    val cited: List<Source> = emptyList()
+    val cited: List<Source> = emptyList(),
+    /** 用足しに出ている間だけある。この間は、頭脳は休んでいる。 */
+    val outing: Outing? = null,
+    val trips: Int = 0,
+    /** 見つけた店の、地図のページ。 */
+    val shops: List<Source> = emptyList()
 )
 
 /** 後から知らせる答え。 */
@@ -241,7 +248,16 @@ data class Forgetting(
 data class ForgetItem(val text: String, val at: Instant, val speaker: Speaker? = null)
 
 /** API キーを確かめている途中。[saves] なら、使えたら保存する。 */
-data class KeyTrial(val id: Long, val key: ApiKey, val saves: Boolean, val due: Instant)
+data class KeyTrial(
+    val id: Long,
+    val key: ApiKey,
+    val saves: Boolean,
+    val due: Instant,
+    val use: KeyUse = KeyUse.CLAUDE
+)
+
+/** 何のための API キーか。 */
+enum class KeyUse { CLAUDE, SHOPS }
 
 sealed interface KeyStatus {
     data object NotChecked : KeyStatus
@@ -269,6 +285,9 @@ enum class Notice {
     NO_CREDIT,
     SPEND_LIMIT,
     STORAGE_FAILED,
+    PLACE_PERMISSION,
+    NO_SHOP_KEY,
+    SHOP_KEY_REJECTED,
 
     /** 棚の中身が読めず、聞かないモードで始めた。 */
     SELF_LOST;

@@ -68,7 +68,12 @@ private fun Moment.receive(event: Event) {
 
         is Event.Sensed -> change {
             val next = event.change(senses)
-            copy(senses = next, news = news.takeUnless { next.visible })
+            val placed = next.place != PlaceAccess.NONE
+            copy(
+                senses = next,
+                news = news.takeUnless { next.visible },
+                notice = notice.takeUnless { it == Notice.PLACE_PERMISSION && placed }
+            )
         }
 
         is Event.ZoneMoved -> change { copy(zone = event.zone) }
@@ -88,6 +93,8 @@ private fun Moment.receive(event: Event) {
         is Event.Said -> said(event.id, event.ok)
 
         is Event.Thought -> thought(event.id, event.part)
+
+        is Event.Returned -> returned(event.id, event.finding)
 
         is Event.KeyTried -> keyTried(event.id, event.failure)
 

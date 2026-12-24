@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +41,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.koyatofu.astr.R
+import io.github.koyatofu.astr.mind.KeyUse
+import io.github.koyatofu.astr.mind.PlaceAccess
+import io.github.koyatofu.astr.ui.openAppSettings
+import io.github.koyatofu.astr.ui.rememberPlaceAsker
 import io.github.koyatofu.astr.ui.screenModel
 import io.github.koyatofu.astr.ui.theme.AstrTheme
 
@@ -55,6 +60,7 @@ fun SettingsRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // 画面を閉じたときも、アプリが裏に回ったときも、ここを通る
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.commitNumbers() }
+    val askPlace = rememberPlaceAsker()
     ClipboardCleaner(uiState.clipboardClearRequested, viewModel::onClipboardCleared)
     SettingsScreen(
         uiState = uiState,
@@ -63,12 +69,13 @@ fun SettingsRoute(
             onOpenTimetable = onOpenTimetable,
             onOpenMemory = onOpenMemory,
             onOpenTwin = onOpenTwin,
-            onApiKeyInput = viewModel::onApiKeyInput,
-            onToggleApiKeyVisible = viewModel::onToggleApiKeyVisible,
-            onSaveApiKey = viewModel::onSaveApiKey,
-            onClearApiKeyClick = viewModel::onClearApiKeyClick,
-            onClearApiKeyDismiss = viewModel::onClearApiKeyDismiss,
-            onClearApiKeyConfirm = viewModel::onClearApiKeyConfirm,
+            onKeyInput = viewModel::onKeyInput,
+            onToggleKeyVisible = viewModel::onToggleKeyVisible,
+            onSaveKey = viewModel::onSaveKey,
+            onClearKeyClick = viewModel::onClearKeyClick,
+            onClearKeyDismiss = viewModel::onClearKeyDismiss,
+            onClearKeyConfirm = viewModel::onClearKeyConfirm,
+            onAllowPlace = askPlace,
             onVoiceOutside = viewModel::onVoiceOutside,
             onBudgetInput = viewModel::onBudgetInput,
             onRateInput = viewModel::onRateInput,
@@ -84,12 +91,13 @@ data class SettingsActions(
     val onOpenTimetable: () -> Unit = {},
     val onOpenMemory: () -> Unit = {},
     val onOpenTwin: () -> Unit = {},
-    val onApiKeyInput: (String) -> Unit = {},
-    val onToggleApiKeyVisible: () -> Unit = {},
-    val onSaveApiKey: () -> Unit = {},
-    val onClearApiKeyClick: () -> Unit = {},
-    val onClearApiKeyDismiss: () -> Unit = {},
-    val onClearApiKeyConfirm: () -> Unit = {},
+    val onKeyInput: (KeyUse, String) -> Unit = { _, _ -> },
+    val onToggleKeyVisible: (KeyUse) -> Unit = {},
+    val onSaveKey: (KeyUse) -> Unit = {},
+    val onClearKeyClick: (KeyUse) -> Unit = {},
+    val onClearKeyDismiss: () -> Unit = {},
+    val onClearKeyConfirm: () -> Unit = {},
+    val onAllowPlace: () -> Unit = {},
     val onVoiceOutside: (Boolean) -> Unit = {},
     val onBudgetInput: (String) -> Unit = {},
     val onRateInput: (String) -> Unit = {},
@@ -129,24 +137,26 @@ fun SettingsScreen(
                 Text(stringResource(R.string.timetable_title))
             }
             NameCallSection()
-            ApiKeySection(uiState, actions)
+            ApiKeySection(KeyUse.CLAUDE, uiState, actions)
             VoiceSection(uiState, actions.onVoiceOutside)
+            PlaceSection(uiState.place, actions.onAllowPlace)
+            ApiKeySection(KeyUse.SHOPS, uiState, actions)
             UsageSection(uiState)
             NumbersSection(uiState, actions)
         }
     }
-    if (uiState.confirmingClear) {
+    uiState.confirmingClear?.let { use ->
         AlertDialog(
-            onDismissRequest = actions.onClearApiKeyDismiss,
-            title = { Text(stringResource(R.string.settings_clear_title)) },
-            text = { Text(stringResource(R.string.settings_clear_text)) },
+            onDismissRequest = actions.onClearKeyDismiss,
+            title = { Text(stringResource(use.words.clearTitle)) },
+            text = { Text(stringResource(use.words.clearText)) },
             confirmButton = {
-                TextButton(onClick = actions.onClearApiKeyConfirm) {
+                TextButton(onClick = actions.onClearKeyConfirm) {
                     Text(stringResource(R.string.settings_clear_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = actions.onClearApiKeyDismiss) {
+                TextButton(onClick = actions.onClearKeyDismiss) {
                     Text(stringResource(R.string.settings_clear_cancel))
                 }
             }
@@ -196,6 +206,35 @@ private fun VoiceSection(uiState: SettingsUiState, onChange: (Boolean) -> Unit) 
                 style = MaterialTheme.typography.bodySmall
             )
         }
+    }
+}
+
+@Composable
+private fun PlaceSection(place: PlaceAccess, onAllow: () -> Unit) {
+    val context = LocalContext.current
+    SectionCard(stringResource(R.string.settings_place)) {
+        Text(
+            stringResource(
+                when (place) {
+                    PlaceAccess.NONE -> R.string.settings_place_none
+                    PlaceAccess.ROUGH -> R.string.settings_place_rough
+                    PlaceAccess.EXACT -> R.string.settings_place_exact
+                }
+            )
+        )
+        when (place) {
+            PlaceAccess.NONE -> OutlinedButton(onClick = onAllow) {
+                Text(stringResource(R.string.notice_allow))
+            }
+
+            else -> OutlinedButton(onClick = context::openAppSettings) {
+                Text(stringResource(R.string.settings_place_change))
+            }
+        }
+        Text(
+            stringResource(R.string.settings_place_note),
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
@@ -297,7 +336,7 @@ private fun SettingsScreenPreview() {
     AstrTheme {
         SettingsScreen(
             uiState = SettingsUiState(
-                apiKeyTail = "Q7xk",
+                claudeKey = KeyField(tail = "Q7xk"),
                 budgetInput = "500",
                 rateInput = "150",
                 usedYen = 312

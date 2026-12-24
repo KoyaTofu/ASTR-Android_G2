@@ -21,6 +21,7 @@
 | `Law.kt` | だれが何を望めるか |
 | `TalkRules.kt`、`VoiceRules.kt` | 返事を待つ決まり、声の会話の決まり |
 | `Overhearing.kt` | 話の途中で聞こえた言葉が、双子に話しかけたものか |
+| `Errands.kt` | 用足し。答えるために、体に見てきてもらうことの決まり |
 | `Homophones.kt` | 声の発言の、同じ読みの誤字を直す決まり |
 | `QuietRules.kt`、`TimerRules.kt`、`TimetableMath.kt` | 聞かないモード、タイマー、時間割 |
 | `TwinRules.kt`、`MemoryRules.kt` | 双子の設定と名前の練習、記憶 |
@@ -33,7 +34,7 @@
 | フォルダ | 中身 |
 | --- | --- |
 | `body/` | `Soma`（輪を回す）、`Body`（器官を組み立てる）、`Feelers`（周りの様子を感じる） |
-| `body/ear`、`mouth`、`brain`、`shelf`、`time`、`notify`、`standing` | 器官 |
+| `body/ear`、`mouth`、`brain`、`place`、`shelf`、`time`、`notify`、`standing` | 器官 |
 | `door/` | 画面のない入口。出来事を伝えるだけ |
 | `ui/` | 画面。世界を映し、押されたことを望みとして伝える |
 

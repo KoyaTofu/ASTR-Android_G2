@@ -15,6 +15,12 @@
     <!-- マイクが開いていることを、通知でいつも見せるため -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 「ここの天気は？」「近くのコンビニは？」と聞かれたときだけ、今いる場所を見るため -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 画面の外で声で聞かれたときにも、今いる場所を見るため。会話や名前待ちの間だけ使える -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
     <!-- スマホを起動し直した後に、聞かないモードと通知を合わせ直すため -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -38,6 +44,16 @@
     <!-- 文字だけでも話せるので、マイクのない端末にも入れられる -->
     <uses-feature
         android:name="android.hardware.microphone"
+        android:required="false" />
+    <!-- 場所が分からなくても、ほかのことは話せる -->
+    <uses-feature
+        android:name="android.hardware.location"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.network"
         android:required="false" />
 
     <application
@@ -89,7 +105,7 @@
         <service
             android:name=".body.standing.StandingService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|location" />
 
         <service
             android:name=".body.time.RingService"

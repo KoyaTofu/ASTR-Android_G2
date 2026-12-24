@@ -12,6 +12,7 @@
 | C1-6 | 実行前の確認 | 心 `Forgetting`、`Answer.NeedsConfirmation` | ある |
 | C1-7 | AI が答えられないときの予備 | 心 `FallbackLines` | ある |
 | - | インターネットで調べる | 器官 `Anthropic`、`AnthropicStream`、心 `TalkRules` | ある（Anthropic の Web 検索を使う。二代目で足した） |
+| - | 今いる場所を見て、近くの店を探す | 姿勢 `errands`、器官 `Scout`、`Whereabouts`、`Places`、心 `Errands` | ある（Google の Places API を使う。二代目で足した） |
 | C1-8 | AI の使用量を数える | 心 `Money` | ある |
 | C2-1 | 音声認識 | 器官 `TalkEar` | ある |
 | C2-2 | 音声合成 | 器官 `Mouth`、`Speech` | ある |
@@ -33,7 +34,8 @@
 | C4-4 | 暗号化ファイルへの書き出しと読み込み | - | 後 |
 | C4-5 | 使用量の計測 | - | 後 |
 | C4-6 | ネットが戻るまでの送信待ち | - | 後（今は「もう一度送る」で送り直す） |
-| C5-1〜C5-3 | 天気、カレンダー、他アプリの通知 | - | 後 |
+| C5-1 | 天気 | 心 `TalkRules`、`Errands` | ある（Web 検索で答える。今いる所の天気も分かる） |
+| C5-2、C5-3 | カレンダー、他アプリの通知 | - | 後 |
 | C5-4 | ASTR 自身の通知 | 器官 `Notes`、`Footing` | ある |
-| C5-5 | 権限の確認と案内 | `Feelers`、`ui/VoicePermissions` | ある |
+| C5-5 | 権限の確認と案内 | `Feelers`、`ui/Permissions` | ある |
 | C6-1〜C6-6 | 設定、会話、時間割、記憶、聞かないモード、タイマーの置き場 | 心 `Self`、`Day` | ある（世界の一部） |

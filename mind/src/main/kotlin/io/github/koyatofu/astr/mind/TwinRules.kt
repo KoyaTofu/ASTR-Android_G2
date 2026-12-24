@@ -129,27 +129,50 @@ internal fun Moment.saveKey(key: ApiKey): Answer {
     return tryKey(trimmed, saves = true)
 }
 
+internal fun Moment.saveShopKey(key: ApiKey): Answer {
+    val trimmed = ApiKey(key.value.trim())
+    if (trimmed.value.isEmpty()) return refused("お店探しの API キーが空")
+    if (w.self.shopKey != null) return refused("先に保存済みのお店探しの API キーを消す")
+    return tryKey(trimmed, saves = true, KeyUse.SHOPS)
+}
+
 internal fun Moment.checkKey(): Answer {
     val key = w.self.apiKey ?: return refused("API キーがない")
     return tryKey(key, saves = false)
 }
 
-private fun Moment.tryKey(key: ApiKey, saves: Boolean): Answer {
+private fun Moment.tryKey(key: ApiKey, saves: Boolean, use: KeyUse = KeyUse.CLAUDE): Answer {
     // 同意するまで、API キーの確認でも、外には何も送らない
     if (w.self.setup.consentedAt == null) return refused("まだ同意していない")
     if (w.keyTrial != null) return refused("確かめている途中")
-    val trial = KeyTrial(ticket(), key, saves, now + KEY_LIMIT)
-    return done { change { copy(keyTrial = trial, keyStatus = KeyStatus.NotChecked) } }
+    val trial = KeyTrial(ticket(), key, saves, now + KEY_LIMIT, use)
+    return done {
+        change {
+            when (use) {
+                KeyUse.CLAUDE -> copy(keyTrial = trial, keyStatus = KeyStatus.NotChecked)
+                KeyUse.SHOPS -> copy(keyTrial = trial, shopKeyStatus = KeyStatus.NotChecked)
+            }
+        }
+    }
 }
 
 internal fun Moment.keyTried(id: Long, failure: Failure?) {
     val trial = w.keyTrial?.takeIf { it.id == id } ?: return
+    val status = failure?.let(KeyStatus::Unusable) ?: KeyStatus.Usable
+    if (trial.use == KeyUse.SHOPS) {
+        change { copy(keyTrial = null, shopKeyStatus = status) }
+        if (failure == null) {
+            changeSelf { copy(shopKey = trial.key) }
+            change { copy(notice = notice.takeUnless { it in SHOP_KEY_NOTICES }) }
+        }
+        return
+    }
     change {
         copy(
             keyTrial = null,
             // 設定を直してからキーを確かめたら、また調べてみる
             searchOff = searchOff && failure != null,
-            keyStatus = failure?.let(KeyStatus::Unusable) ?: KeyStatus.Usable
+            keyStatus = status
         )
     }
     if (failure == null && trial.saves) changeSelf { copy(apiKey = trial.key) }
@@ -161,7 +184,25 @@ internal fun Moment.passKey() {
 
 internal fun Moment.clearKey(): Answer = done {
     changeSelf { copy(apiKey = null) }
-    change { copy(keyStatus = KeyStatus.NotChecked, keyTrial = null) }
+    change {
+        copy(
+            keyStatus = KeyStatus.NotChecked,
+            keyTrial = keyTrial?.takeIf { it.use != KeyUse.CLAUDE }
+        )
+    }
+}
+
+private val SHOP_KEY_NOTICES = setOf(Notice.NO_SHOP_KEY, Notice.SHOP_KEY_REJECTED)
+
+internal fun Moment.clearShopKey(): Answer = done {
+    changeSelf { copy(shopKey = null) }
+    change {
+        copy(
+            shopKeyStatus = KeyStatus.NotChecked,
+            keyTrial = keyTrial?.takeIf { it.use != KeyUse.SHOPS },
+            notice = notice.takeUnless { it in SHOP_KEY_NOTICES }
+        )
+    }
 }
 
 // endregion

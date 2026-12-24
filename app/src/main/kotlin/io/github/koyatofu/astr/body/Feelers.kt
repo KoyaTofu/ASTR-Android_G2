@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import io.github.koyatofu.astr.body.ear.EarModel
 import io.github.koyatofu.astr.body.ear.TalkEar
+import io.github.koyatofu.astr.body.place.Whereabouts
 import io.github.koyatofu.astr.body.time.AlarmClock
 import io.github.koyatofu.astr.mind.Event
 import io.github.koyatofu.astr.mind.Senses
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 class Feelers(
     private val app: Application,
     private val alarms: AlarmClock,
+    private val whereabouts: Whereabouts,
     private val talkEar: TalkEar,
     private val earModel: EarModel,
     private val nerve: Nerve,
@@ -38,7 +40,8 @@ class Feelers(
         online = network.activeNetwork?.let(network::getNetworkCapabilities).isOnline(),
         micAllowed = micAllowed(),
         exactAlarmAllowed = alarms.canBeExact(),
-        visible = visible
+        visible = visible,
+        place = whereabouts.access()
     )
 
     fun start() {
@@ -82,8 +85,16 @@ class Feelers(
         val mic = micAllowed()
         val exact = alarms.canBeExact()
         val seen = visible
+        val place = whereabouts.access()
         nerve.feel(
-            Event.Sensed { it.copy(micAllowed = mic, exactAlarmAllowed = exact, visible = seen) }
+            Event.Sensed {
+                it.copy(
+                    micAllowed = mic,
+                    exactAlarmAllowed = exact,
+                    visible = seen,
+                    place = place
+                )
+            }
         )
         nerve.feel(Event.ZoneMoved(ZoneId.systemDefault()))
     }

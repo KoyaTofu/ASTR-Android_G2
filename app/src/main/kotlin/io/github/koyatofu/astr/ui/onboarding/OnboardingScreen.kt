@@ -198,6 +198,7 @@ private val CONSENT_TEXTS = listOf(
     R.string.onboarding_about,
     R.string.onboarding_sent,
     R.string.onboarding_voice,
+    R.string.onboarding_place,
     R.string.onboarding_stored
 )
 

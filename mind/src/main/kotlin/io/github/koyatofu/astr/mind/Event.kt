@@ -50,6 +50,9 @@ sealed interface Event {
     /** 考えの途中や終わり。[id] は、姿勢で頼んだ考えの番号。 */
     data class Thought(val id: Long, val part: ThoughtPart) : Event
 
+    /** 用足し [id] から戻った。 */
+    data class Returned(val id: Long, val finding: Finding) : Event
+
     /** API キーを確かめ終えた。使えれば [failure] は null。 */
     data class KeyTried(val id: Long, val failure: Failure?) : Event
 
@@ -81,7 +84,8 @@ data class Senses(
     val rooted: Boolean = false,
     val hearing: Hearing = Hearing.UNKNOWN,
     /** 名前を聞き分ける耳が使えるか。 */
-    val nameEar: Boolean = false
+    val nameEar: Boolean = false,
+    val place: PlaceAccess = PlaceAccess.NONE
 )
 
 /** 声を文字にする力。 */
@@ -231,6 +235,8 @@ sealed interface Wish {
     data class SaveKey(val key: ApiKey) : Wish
     data object ClearKey : Wish
     data object CheckKey : Wish
+    data class SaveShopKey(val key: ApiKey) : Wish
+    data object ClearShopKey : Wish
     data class SetBudget(val yen: Int) : Wish
     data class SetRate(val rate: Int) : Wish
     data object DismissBudget : Wish

@@ -16,6 +16,8 @@ data class Posture(
     val ready: Boolean = false,
     val thinking: Set<Ask> = emptySet(),
     val trial: KeyTrial? = null,
+    /** 体に見てきてもらうこと。 */
+    val errands: Set<Errand> = emptySet(),
     /** 鳴っているべきタイマー。 */
     val ringing: Set<Long> = emptySet(),
     /** 眠っていても OS に起こしてもらう時刻。 */
@@ -79,7 +81,12 @@ class Page(val rev: Long, val write: () -> String) {
 }
 
 /** 画面の外でも働くための足場（常駐の通知）。耳を開けている間は、必ず見えている。 */
-data class Standing(val doing: Doing, val name: String?)
+data class Standing(
+    val doing: Doing,
+    val name: String?,
+    /** 画面の外でも、聞かれたら場所を見られるようにしておくか。 */
+    val place: Boolean = false
+)
 
 enum class Doing { WAITING, LISTENING, THINKING, SEARCHING, SPEAKING, LEARNING }
 
@@ -97,6 +104,7 @@ fun postureOf(world: World): Posture = with(world) {
         ready = voice.on,
         thinking = listOfNotNull(reply?.ask, folding?.ask, pondering?.ask).toSet(),
         trial = keyTrial,
+        errands = reply?.outing?.errands?.values.orEmpty().toSet(),
         ringing = rangAt.keys,
         alarms = alarmsOf(this),
         wake = nextMoment(this),
@@ -152,7 +160,7 @@ private fun standingOf(world: World, ear: Ear): Standing? = with(world) {
 
         else -> return null
     }
-    Standing(doing, self.twin.name)
+    Standing(doing, self.twin.name, place = senses.place != PlaceAccess.NONE)
 }
 
 private fun quietNoteOf(world: World): QuietNote? = with(world) {

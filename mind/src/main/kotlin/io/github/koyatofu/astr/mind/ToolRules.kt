@@ -69,7 +69,7 @@ internal fun Moment.use(call: ThoughtPart.ToolCall): String = try {
     "値がおかしい: ${e.message}"
 }
 
-private val Moment.twin get() = if (w.reply?.swayed == true) Who.SWAYED else Who.TWIN
+internal val Moment.twin get() = if (w.reply?.swayed == true) Who.SWAYED else Who.TWIN
 
 private fun Moment.wish(wish: Wish, told: () -> String): String =
     when (val answer = grant(twin, wish)) {
@@ -308,7 +308,7 @@ private fun World.date(at: Instant) = DATE.format(at.atZone(zone))
 
 // region 値を読む
 
-private fun JsonObject.value(name: String): JsonPrimitive? {
+internal fun JsonObject.value(name: String): JsonPrimitive? {
     val value = this[name] ?: return null
     if (value is JsonNull) return null
     return value as? JsonPrimitive ?: throw BadValue("$name の形")

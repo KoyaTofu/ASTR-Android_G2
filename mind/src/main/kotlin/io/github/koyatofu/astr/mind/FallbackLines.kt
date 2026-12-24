@@ -24,7 +24,7 @@ object FallbackLines {
         Failure.NO_SEARCH ->
             "ごめん、失敗した。もう一回やって"
 
-        Failure.API_KEY_REJECTED -> "API キーが使えないみたい。設定を確かめてね。"
+        Failure.API_KEY_REJECTED -> "Claude の API キーが使えないみたい。設定を確かめてね。"
 
         Failure.NO_CREDIT -> "Claude の残高がなくなったみたい。Console で確かめてね。"
 

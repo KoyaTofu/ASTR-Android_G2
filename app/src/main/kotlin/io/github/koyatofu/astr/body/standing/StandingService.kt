@@ -49,30 +49,35 @@ class StandingService : Service() {
         return START_STICKY
     }
 
-    private fun stand(): Boolean {
+    /** 足場に立つ。もう立っていれば、今の許可に合わせて立ち直す。 */
+    fun stand(): Boolean {
         val note = body.footing.wanted ?: Standing(Doing.LISTENING, null)
-        try {
-            val notification = body.notes.standing(note)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                startForeground(
-                    Notes.STANDING_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                )
-            } else {
-                // Android 10 には、マイク用という種類がない。種類がなくてもマイクを使える
-                startForeground(Notes.STANDING_ID, notification)
-            }
-        } catch (e: RuntimeException) {
-            Log.w("StandingService", "足場に立てない", e)
-            return false
-        }
+        // 場所のほうだけが断られても、声の会話は続けられるようにする
+        val stood = (note.place && standOn(note, withPlace = true)) ||
+            standOn(note, withPlace = false)
+        if (!stood) return false
         if (!standing) {
             standing = true
             body.footing.stoodOn(this)
             body.soma.feel(Event.Sensed { it.copy(rooted = true) })
         }
         return true
+    }
+
+    private fun standOn(note: Standing, withPlace: Boolean): Boolean = try {
+        val notification = body.notes.standing(note)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mic = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val place = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            startForeground(Notes.STANDING_ID, notification, if (withPlace) mic or place else mic)
+        } else {
+            // Android 10 には、マイク用という種類がない。マニフェストに書いた種類で立てば、どちらも使える
+            startForeground(Notes.STANDING_ID, notification)
+        }
+        true
+    } catch (e: RuntimeException) {
+        Log.w("StandingService", "足場に立てない", e)
+        false
     }
 
     /** もう立っていなくてよい。 */

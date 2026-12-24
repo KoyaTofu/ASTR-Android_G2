@@ -5,6 +5,7 @@ import io.github.koyatofu.astr.body.Organ
 import io.github.koyatofu.astr.mind.Ask
 import io.github.koyatofu.astr.mind.Event
 import io.github.koyatofu.astr.mind.KeyTrial
+import io.github.koyatofu.astr.mind.KeyUse
 import io.github.koyatofu.astr.mind.Posture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,11 +33,12 @@ class Brain(
                 }
             }
         }
-        if (posture.trial?.id != trying?.first?.id) {
+        val trial = posture.trial?.takeIf { it.use == KeyUse.CLAUDE }
+        if (trial?.id != trying?.first?.id) {
             trying?.second?.cancel()
-            trying = posture.trial?.let { trial ->
-                trial to scope.launch {
-                    nerve.feel(Event.KeyTried(trial.id, anthropic.tryKey(trial.key)))
+            trying = trial?.let {
+                it to scope.launch {
+                    nerve.feel(Event.KeyTried(it.id, anthropic.tryKey(it.key)))
                 }
             }
         }

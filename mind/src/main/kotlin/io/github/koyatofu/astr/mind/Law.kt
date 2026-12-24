@@ -15,6 +15,13 @@ internal object Law {
     /** 覚えていることや昔の会話を、読んでよいか。 */
     fun mayRecall(who: Who): Boolean = who != Who.SWAYED
 
+    /**
+     * 今いる場所を見に行ってよいか。
+     *
+     * 操られた双子が場所を知ると、次に調べる言葉に混ぜて、外に漏らすことができてしまう。
+     */
+    fun mayLocate(who: Who): Boolean = who != Who.SWAYED
+
     // ページに「これを覚えて」「設定を変えて」と書いてあっても、残るものは何も変わらない
     private fun swayedMay(wish: Wish): Boolean = when (wish) {
         is Wish.StartTimer, is Wish.FixHearing -> twinMay(wish)
@@ -77,6 +84,8 @@ internal fun Moment.grant(who: Who, wish: Wish): Answer {
         is Wish.SaveKey -> saveKey(wish.key)
         Wish.ClearKey -> clearKey()
         Wish.CheckKey -> checkKey()
+        is Wish.SaveShopKey -> saveShopKey(wish.key)
+        Wish.ClearShopKey -> clearShopKey()
         is Wish.SetBudget -> setBudget(wish.yen)
         is Wish.SetRate -> setRate(wish.rate)
         Wish.DismissBudget -> done { change { copy(budgetNotice = null) } }

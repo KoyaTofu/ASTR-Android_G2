@@ -33,7 +33,10 @@ class LawsTest {
     }
 
     private class Life(private val random: Random) {
-        private val puppet = Puppet(now = at("2026-12-21T20:00:00"))
+        private val puppet = Puppet(
+            self = Puppet.READY.copy(shopKey = ApiKey("shop-1234")),
+            now = at("2026-12-21T20:00:00")
+        )
         var last: Event = Event.Tick
 
         fun step() {
@@ -76,6 +79,14 @@ class LawsTest {
                 assertEquals(before.self.timetable, after.self.timetable)
             }
 
+            // 場所を見に行くのは、許されていて、返事のために頼まれたときだけ。操られた後は始めない
+            val begun = posture.errands - postureOf(before).errands
+            if (begun.isNotEmpty()) {
+                assertTrue(event is Event.Thought && before.reply?.swayed == false)
+                assertTrue(after.senses.place != PlaceAccess.NONE)
+            }
+            if (posture.errands.isNotEmpty()) assertTrue(after.reply?.ask == null)
+
             // 道具の印は、記録にも声にも出ない
             assertTrue(after.days.values.flatMap { it.lines }.none { "<invoke" in it.text })
             assertTrue(after.voice.saying.none { "invoke" in it.text.orEmpty() })
@@ -113,7 +124,9 @@ class LawsTest {
         }
 
         private fun event(): Event = with(puppet) {
-            when (random.nextInt(14)) {
+            when (random.nextInt(15)) {
+                14 -> Event.Returned(posture.errands.randomOrNull(random)?.id ?: 0, anyFinding())
+
                 0 -> Event.Called(Door.entries.random(random))
 
                 1, 2, 3 -> Event.Wished(anyWish())
@@ -156,13 +169,21 @@ class LawsTest {
 
         private fun anySense(): Event {
             val odd = random.nextInt(4) == 0
-            return when (random.nextInt(4)) {
+            return when (random.nextInt(5)) {
+                4 -> Event.Sensed { it.copy(place = PlaceAccess.entries.random(random)) }
                 0 -> Event.Sensed { it.copy(online = !odd) }
                 1 -> Event.Sensed { it.copy(micAllowed = !odd) }
                 2 -> Event.Sensed { it.copy(visible = odd, rooted = !odd) }
                 else -> Event.Sensed { it.copy(exactAlarmAllowed = !odd) }
             }
         }
+
+        private fun anyFinding(): Finding = listOf(
+            Finding.Area("東京都渋谷区"),
+            Finding.Shops(listOf(Shop("店", "住所", 120, PAGE.url)), random.nextBoolean()),
+            Finding.Shops(emptyList(), rough = false),
+            Finding.Lost(Loss.entries.random(random))
+        ).random(random)
 
         private fun anySound(): Sound = listOf(
             Sound.Partial("えっと"),
@@ -202,6 +223,8 @@ class LawsTest {
                 "find_messages" to """{"words":["話"]}""",
                 "fix_hearing" to
                     """{"fixes":[{"heard":"話","meant":"ハナシ","reading":"はなし"}]}""",
+                "current_area" to "{}",
+                "find_nearby" to """{"query":"コンビニ"}""",
                 "release_quiet_mode" to "{}"
             ).random(random)
             return Puppet.call(name, input)
@@ -226,6 +249,8 @@ class LawsTest {
             Wish.DeleteDay(puppet.world.days.keys.minOrNull() ?: puppet.world.today()),
             Wish.LearnName,
             Wish.ListenForName(true),
+            Wish.SaveShopKey(ApiKey("shop-5678")),
+            Wish.ClearShopKey,
             Wish.AnswerPersonality(PersonalityAnswers(random.nextInt(3)))
         ).random(random)
 

@@ -11,7 +11,8 @@
 | コア部品一覧 | [core-parts.md](design/core-parts.md) | C の番号と、二代目での場所 |
 | 台帳 | [ledger.md](design/ledger.md) | ユースケースと、場所、テスト |
 | 基本の会話 | [basic-conversation.md](specs/basic-conversation.md) | 会話の動きの仕様書 |
-| API キーの用意 | [api-key.md](guides/api-key.md) | API キーの作り方。アプリからも開く |
+| Claude の API キーの用意 | [api-key.md](guides/api-key.md) | Claude の API キーの作り方。アプリからも開く |
+| お店探しの API キーの用意 | [places-key.md](guides/places-key.md) | Google の API キーの作り方。アプリからも開く |
 | 実機で試す | [device-test.md](guides/device-test.md) | スマホに入れる手順と、試してほしいこと |
 
 引き継いだ 3 つの文書と `README.md` は、振る舞いの約束なので書き換えません。文書の中の「窓口係」「機能のクラス」は、二代目では心（`:mind`）が受け持ちます。

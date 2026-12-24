@@ -19,6 +19,8 @@ data class Self(
     val twin: Twin = Twin(),
     val setup: Setup = Setup(),
     val apiKey: ApiKey? = null,
+    /** お店探し（Google の Places API）の API キー。 */
+    val shopKey: ApiKey? = null,
     val voiceOutside: VoiceOutside = VoiceOutside.NOT_ASKED,
     val name: SpokenName = SpokenName(),
     val timetable: Timetable = Timetable(),
@@ -28,7 +30,7 @@ data class Self(
     val money: Money = Money()
 )
 
-/** API キー。ログや例外の文に出ないよう、文字にしても中身を出さない。 */
+/** 利用者が用意した API キー。ログや例外の文に出ないよう、文字にしても中身を出さない。 */
 @JvmInline
 @Serializable
 value class ApiKey(val value: String) {

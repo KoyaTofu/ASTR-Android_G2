@@ -3,11 +3,17 @@ package io.github.koyatofu.astr
 import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
+import android.location.Address
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,9 +33,11 @@ import io.github.koyatofu.astr.mind.Door
 import io.github.koyatofu.astr.mind.Event
 import io.github.koyatofu.astr.mind.Hearing
 import io.github.koyatofu.astr.mind.Notice
+import io.github.koyatofu.astr.mind.PlaceAccess
 import io.github.koyatofu.astr.mind.Wish
 import java.io.File
 import java.time.Duration
+import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -37,6 +45,7 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,10 +55,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
-/** 鍵と AI の相手だけを差し替えた、本物の体。 */
+/** 鍵と、AI とお店探しの相手だけを差し替えた、本物の体。 */
 class RehearsalApplication : AstrApplication() {
-    override fun grow() = Body(this, PaperLock(), AI.url("/").toString())
+    override fun grow() = Body(this, PaperLock(), AI.url("/").toString(), SHOPS.url("/").toString())
 
     companion object {
         val AI = MockWebServer().apply {
@@ -66,6 +77,18 @@ class RehearsalApplication : AstrApplication() {
             start()
         }
 
+        val SHOPS = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse(
+                    body = """{"places":[{"displayName":{"text":"青空マート"},""" +
+                        """"formattedAddress":"渋谷区1-1",""" +
+                        """"location":{"latitude":35.6610,"longitude":139.7000},""" +
+                        """"googleMapsUri":"https://maps.google.com/?cid=1"}]}"""
+                )
+            }
+            start()
+        }
+
         /** 名前を言うと、1 回目は道具を文に書いてしまう。実機で起きたことの再現。 */
         private fun replyTo(asked: String): List<String> = when {
             "新しい橋は" in asked -> block(
@@ -77,6 +100,16 @@ class RehearsalApplication : AstrApplication() {
                 """{"type":"citations_delta","citation":$PAGE}""",
                 """{"type":"text_delta","text":"きのう開通したって。"}"""
             )
+
+            "今いるのは東京都渋谷区" in asked -> say("渋谷は晴れだよ。")
+
+            "場所を使う許可がない" in asked -> say("許可がいるみたい。")
+
+            "青空マート" in asked -> say("青空マートがすぐそこだよ。")
+
+            "コンビニ近くにある？" in asked -> tool("find_nearby", """{\"query\":\"コンビニ\"}""")
+
+            "ここは晴れる？" in asked -> tool("current_area", "{}")
 
             "tool_use_id" in asked -> say("アキだね。覚えたよ。")
 
@@ -97,12 +130,43 @@ class RehearsalApplication : AstrApplication() {
         private fun say(text: String) =
             block("""{"type":"text","text":""}""", """{"type":"text_delta","text":"$text"}""")
 
+        private fun tool(name: String, input: String) = block(
+            """{"type":"tool_use","id":"toolu_1","name":"$name","input":{}}""",
+            """{"type":"input_json_delta","partial_json":"$input"}"""
+        )
+
         private fun block(start: String, vararg deltas: String) =
             listOf("""{"type":"content_block_start","content_block":$start}""") +
                 deltas.map { """{"type":"content_block_delta","delta":$it}""" } +
                 """{"type":"content_block_stop"}"""
 
         private const val PAGE = """{"url":"https://news.example.jp/1","title":"新しい橋が開通"}"""
+    }
+}
+
+/** どこを聞かれても、渋谷と答える地図の係。 */
+@Implements(Geocoder::class)
+class ShibuyaGeocoder {
+    private val shibuya = Address(Locale.JAPAN).apply {
+        adminArea = "東京都"
+        locality = "渋谷区"
+    }
+
+    @Implementation
+    fun getFromLocation(latitude: Double, longitude: Double, max: Int) = listOf(shibuya)
+
+    @Implementation(minSdk = Build.VERSION_CODES.TIRAMISU)
+    fun getFromLocation(
+        latitude: Double,
+        longitude: Double,
+        max: Int,
+        listener: Geocoder.GeocodeListener
+    ) = listener.onGeocode(mutableListOf(shibuya))
+
+    companion object {
+        @JvmStatic
+        @Implementation
+        fun isPresent() = true
     }
 }
 
@@ -220,6 +284,76 @@ class WholeBodyTest {
         until { soma.world.value.notice == Notice.VOICE_LEAVES_DEVICE }
         assertFalse(soma.world.value.voice.on)
         soma.feel(Event.Wished(Wish.SetVoiceOutside(true)))
+    }
+
+    /** 「ここ」と「近く」を、今いる場所を使って答え、緯度と経度は AI に送らないこと。 */
+    @Test
+    @Config(shadows = [ShibuyaGeocoder::class])
+    fun answersAboutHere() {
+        val app = ApplicationProvider.getApplicationContext<RehearsalApplication>()
+        val soma = app.body.soma
+        val world = { soma.world.value }
+        soma.feel(Event.Sensed { it.copy(online = true) })
+        soma.feel(Event.Wished(Wish.Consent))
+        soma.feel(Event.Wished(Wish.SaveKey(ApiKey("sk-ant-test-1234"))))
+        until { world().self.apiKey != null }
+        soma.feel(Event.Wished(Wish.FinishSetup))
+        until { world().self.setup.doneAt != null }
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            waitFor("やあ。今日は何をする？")
+            until { world().reply == null }
+
+            soma.feel(Event.Wished(Wish.Send("ここは晴れる？")))
+            waitFor("今いる場所を使えるようにすると")
+            picture("7-place-permission")
+            until { world().reply == null }
+
+            standInShibuya(app)
+            screen.moveToState(Lifecycle.State.STARTED)
+            screen.moveToState(Lifecycle.State.RESUMED)
+            until { world().senses.place == PlaceAccess.EXACT }
+            assertNull(world().notice)
+            soma.feel(Event.Wished(Wish.Send("ここは晴れる？")))
+            waitFor("渋谷は晴れだよ。")
+            until { world().reply == null }
+
+            compose.onNodeWithContentDescription("設定").performClick()
+            waitFor("お店探しの API キー")
+            compose.onNode(hasSetTextAction() and hasText("Google で作った", substring = true))
+                .performScrollTo().performTextInput("shop-test-5678")
+            press("保存して確かめる")
+            until { world().self.shopKey?.value == "shop-test-5678" }
+            waitFor("••••5678")
+            picture("8-shop-key")
+            compose.onNodeWithContentDescription("戻る").performClick()
+
+            soma.feel(Event.Wished(Wish.Send("コンビニ近くにある？")))
+            waitFor("青空マートがすぐそこだよ。")
+            waitFor("青空マート（Google Maps）")
+            picture("9-nearby")
+        }
+        repeat(RehearsalApplication.AI.requestCount) {
+            val sent = RehearsalApplication.AI.takeRequest().body?.utf8().orEmpty()
+            assertFalse("35.66" in sent || "139.7" in sent)
+        }
+    }
+
+    private fun standInShibuya(app: RehearsalApplication) {
+        shadowOf(app).grantPermissions(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+        val manager = shadowOf(app.getSystemService(LocationManager::class.java))
+        manager.setProviderEnabled(LocationManager.NETWORK_PROVIDER, true)
+        manager.simulateLocation(
+            Location(LocationManager.NETWORK_PROVIDER).apply {
+                latitude = 35.6600
+                longitude = 139.7000
+                accuracy = 20f
+                time = System.currentTimeMillis()
+                elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+            }
+        )
     }
 
     /** 話し始めたら足場に立ち、画面を閉じても会話が続き、通知の「終える」で足場ごと片付くこと。 */
