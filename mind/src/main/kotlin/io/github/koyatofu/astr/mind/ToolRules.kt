@@ -40,7 +40,10 @@ private class BadValue(message: String) : Exception(message)
  * 道具だけの近道はない。どの道具も、利用者のボタンと同じ [grant] を通る。
  */
 internal fun Moment.use(call: ThoughtPart.ToolCall): String = try {
+    if (call.name in RECORDING_TOOLS) change { copy(reply = reply?.copy(recorded = true)) }
+    val recalls = call.name in READING_TOOLS
     val result = when (call.name) {
+        in READING_TOOLS if !Law.mayRecall(twin) -> SWAYED
         END_CONVERSATION.name -> endConversation(call.input)
         FIX_HEARING.name -> fixHearing(call.input)
         START_QUIET_MODE.name -> startQuiet(call.input)
@@ -58,7 +61,7 @@ internal fun Moment.use(call: ThoughtPart.ToolCall): String = try {
         else -> "その道具はない: ${call.name}"
     }
     // 返事が最後まで届かなくても、次の返事が同じことを二度しないようにする
-    if (call.name !in READING_TOOLS && call.name !in LAST_TOOLS) {
+    if (!recalls && call.name !in LAST_TOOLS) {
         change { copy(finishedTools = finishedTools + "${call.name} ${call.input}：$result") }
     }
     result
@@ -66,8 +69,10 @@ internal fun Moment.use(call: ThoughtPart.ToolCall): String = try {
     "値がおかしい: ${e.message}"
 }
 
+private val Moment.twin get() = if (w.reply?.swayed == true) Who.SWAYED else Who.TWIN
+
 private fun Moment.wish(wish: Wish, told: () -> String): String =
-    when (val answer = grant(Who.TWIN, wish)) {
+    when (val answer = grant(twin, wish)) {
         Answer.Done -> told()
         is Answer.Refused -> "できなかった。理由: ${answer.reason}"
         is Answer.NeedsConfirmation -> "確認が要る: ${answer.question}"
@@ -260,7 +265,7 @@ private fun Moment.findLines(input: JsonObject): String {
 private fun Moment.forget(input: JsonObject): String {
     val memories = input.ids("memory_ids").toSet()
     val lines = input.ids("message_ids").distinct()
-    return when (val answer = grant(Who.TWIN, Wish.AskForget(memories, lines))) {
+    return when (val answer = grant(twin, Wish.AskForget(memories, lines))) {
         is Answer.NeedsConfirmation ->
             "まだ忘れていない。覚えていること ${memories.size} 件と、" +
                 "議事録 ${lines.size} 行と、頼んだ発言を画面に出した。" +

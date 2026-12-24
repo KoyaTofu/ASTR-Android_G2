@@ -69,6 +69,17 @@ class LawsTest {
                 assertTrue(hushed == null || posture.mouth?.id != hushed)
             }
 
+            // 外のページを読んだ双子は、記憶も設定も変えられない
+            if (event is Event.Thought && before.reply?.swayed == true) {
+                assertEquals(before.self.memories, after.self.memories)
+                assertEquals(before.self.twin, after.self.twin)
+                assertEquals(before.self.timetable, after.self.timetable)
+            }
+
+            // 道具の印は、記録にも声にも出ない
+            assertTrue(after.days.values.flatMap { it.lines }.none { "<invoke" in it.text })
+            assertTrue(after.voice.saying.none { "invoke" in it.text.orEmpty() })
+
             // 時刻の来たタイマーは、黙って消えない
             before.self.timers.filter { it.dueAt <= after.at }.forEach { timer ->
                 val stopped = (event is Event.Wished && event.wish is Wish.StopTimer) ||
@@ -165,7 +176,10 @@ class LawsTest {
             Sound.Trouble(EarProblem.entries.random(random))
         ).random(random)
 
-        private fun anyThought(): ThoughtPart = when (random.nextInt(8)) {
+        private fun anyThought(): ThoughtPart = when (random.nextInt(11)) {
+            8 -> ThoughtPart.Searching
+            9 -> ThoughtPart.Found(listOf(PAGE).takeIf { random.nextInt(4) != 0 })
+            10 -> if (random.nextBoolean()) LEAKED else ThoughtPart.Done(Tokens(), paused = true)
             0, 1, 2 -> ThoughtPart.Delta("うん。それは")
             3 -> ThoughtPart.Failed(Failure.entries.random(random))
             4, 5 -> ThoughtPart.Done(Tokens(input = 10, output = 10))
@@ -226,5 +240,7 @@ class LawsTest {
     private companion object {
         const val SEEDS = 300
         const val STEPS = 400
+        val PAGE = Source("記事", "https://example.jp/")
+        val LEAKED = ThoughtPart.Delta("覚えたよ。<invoke name=\"remember\">\n覚えて。</invoke>")
     }
 }

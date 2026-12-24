@@ -9,6 +9,16 @@ internal object Law {
     fun allows(who: Who, wish: Wish): Boolean = when (who) {
         Who.USER -> true
         Who.TWIN -> twinMay(wish)
+        Who.SWAYED -> swayedMay(wish)
+    }
+
+    /** 覚えていることや昔の会話を、読んでよいか。 */
+    fun mayRecall(who: Who): Boolean = who != Who.SWAYED
+
+    // ページに「これを覚えて」「設定を変えて」と書いてあっても、残るものは何も変わらない
+    private fun swayedMay(wish: Wish): Boolean = when (wish) {
+        is Wish.StartTimer, is Wish.FixHearing -> twinMay(wish)
+        else -> false
     }
 
     private fun twinMay(wish: Wish): Boolean = when (wish) {
@@ -28,9 +38,13 @@ internal object Law {
     }
 }
 
+/** 調べた後の双子を断るときの理由。 */
+internal const val SWAYED =
+    "インターネットで調べた後の返事では、できない。ユーザーが頼んだことなら、もう一度言ってもらう"
+
 /** 望みをかなえるか、理由を付けて断る。 */
 internal fun Moment.grant(who: Who, wish: Wish): Answer {
-    if (!Law.allows(who, wish)) return Answer.Refused("双子にはできない")
+    if (!Law.allows(who, wish)) return Answer.Refused(if (who == Who.SWAYED) SWAYED else "双子にはできない")
     return when (wish) {
         Wish.OpenTalk -> openTalk()
         is Wish.Send -> send(wish.text)

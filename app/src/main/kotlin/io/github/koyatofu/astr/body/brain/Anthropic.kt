@@ -6,7 +6,6 @@ import io.github.koyatofu.astr.mind.LlmMessage
 import io.github.koyatofu.astr.mind.LlmRequest
 import io.github.koyatofu.astr.mind.MODEL
 import io.github.koyatofu.astr.mind.ThoughtPart
-import io.github.koyatofu.astr.mind.Tokens
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.awaitClose
@@ -16,11 +15,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
@@ -118,7 +115,7 @@ class Anthropic(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
                 AnthropicFailures.fromStatus(response.code, response.body.string())
             )
         }
-        val reader = StreamReader(emit)
+        val reader = AnthropicStream(emit)
         val source = response.body.source()
         val data = StringBuilder()
         while (true) {
@@ -193,7 +190,7 @@ class Anthropic(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
                 }
             }
         )
-        if (request.tools.isNotEmpty()) {
+        if (request.tools.isNotEmpty() || request.searches > 0) {
             put(
                 "tools",
                 buildJsonArray {
@@ -206,13 +203,21 @@ class Anthropic(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
                             }
                         )
                     }
+                    if (request.searches > 0) add(searchTool(request.searches))
                 }
             )
         }
     }
 
+    /** Anthropic の側で動く検索。どこから聞いているかは送らない。 */
+    private fun searchTool(limit: Int) = buildJsonObject {
+        put("type", "web_search_20250305")
+        put("name", "web_search")
+        put("max_uses", limit)
+    }
+
     /** 会話の 1 件の中身。道具の結果は、文字より先に置く決まり。 */
-    private fun contentJson(message: LlmMessage) = buildJsonArray {
+    private fun contentJson(message: LlmMessage) = message.raw ?: buildJsonArray {
         message.toolResults.forEach { result ->
             add(
                 buildJsonObject {
@@ -241,69 +246,6 @@ class Anthropic(private val http: OkHttpClient, private val baseUrl: HttpUrl) {
                 }
             )
         }
-    }
-
-    /** ストリームのイベントを順に読み、文字と道具の呼び出しと使用量を集める。 */
-    private class StreamReader(private val emit: (ThoughtPart) -> Unit) {
-        private var tokens = Tokens()
-        private var toolId = ""
-        private var toolName: String? = null
-        private val toolInput = StringBuilder()
-
-        /** 最後のもの（完了か失敗）なら返す。続くなら null。 */
-        fun read(event: JsonObject): ThoughtPart? {
-            when (event.string("type")) {
-                "message_start" -> {
-                    val usage = (event["message"] as? JsonObject)?.get("usage") as? JsonObject
-                    tokens = tokens.copy(
-                        input = usage.long("input_tokens"),
-                        cacheWrite = usage.long("cache_creation_input_tokens"),
-                        cacheRead = usage.long("cache_read_input_tokens")
-                    )
-                }
-
-                "content_block_start" -> {
-                    val block = event["content_block"] as? JsonObject
-                    if (block?.string("type") == "tool_use") {
-                        toolId = block.string("id").orEmpty()
-                        toolName = block.string("name")
-                        toolInput.clear()
-                    }
-                }
-
-                "content_block_delta" -> {
-                    val delta = event["delta"] as? JsonObject
-                    when (delta?.string("type")) {
-                        "text_delta" -> emit(ThoughtPart.Delta(delta.string("text").orEmpty()))
-                        "input_json_delta" -> toolInput.append(delta.string("partial_json"))
-                    }
-                }
-
-                "content_block_stop" -> toolName?.let { name ->
-                    val input = runCatching {
-                        Json.parseToJsonElement(toolInput.ifEmpty { "{}" }.toString()).jsonObject
-                    }.getOrNull() ?: return ThoughtPart.Failed(Failure.BROKEN_RESPONSE)
-                    emit(ThoughtPart.ToolCall(toolId, name, input))
-                    toolName = null
-                }
-
-                "message_delta" -> {
-                    val usage = event["usage"] as? JsonObject
-                    tokens = tokens.copy(output = usage.long("output_tokens"))
-                }
-
-                "message_stop" -> return ThoughtPart.Done(tokens)
-
-                "error" -> return ThoughtPart.Failed(AnthropicFailures.fromStreamError(event))
-            }
-            return null
-        }
-
-        private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)
-            ?.takeIf { it.isString }?.content
-
-        private fun JsonObject?.long(key: String) =
-            (this?.get(key) as? JsonPrimitive)?.longOrNull ?: 0L
     }
 
     private companion object {

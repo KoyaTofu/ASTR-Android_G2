@@ -25,7 +25,9 @@ data class Posture(
     val shelf: Map<String, Page> = emptyMap(),
     val standing: Standing? = null,
     val quietNote: QuietNote? = null,
-    val missedNotes: List<Timer> = emptyList()
+    val missedNotes: List<Timer> = emptyList(),
+    /** 後から知らせる答え。声は出さず、通知だけで伝える。 */
+    val news: News? = null
 ) {
     init {
         // 形そのものが約束を破れないようにする。どんな心の間違いも、ここで止まる
@@ -79,7 +81,7 @@ class Page(val rev: Long, val write: () -> String) {
 /** 画面の外でも働くための足場（常駐の通知）。耳を開けている間は、必ず見えている。 */
 data class Standing(val doing: Doing, val name: String?)
 
-enum class Doing { WAITING, LISTENING, THINKING, SPEAKING, LEARNING }
+enum class Doing { WAITING, LISTENING, THINKING, SEARCHING, SPEAKING, LEARNING }
 
 /** 聞かないモード中の通知。[until] が null なら、解除するまで。 */
 data class QuietNote(val until: Instant?, val releasable: Boolean)
@@ -101,7 +103,8 @@ fun postureOf(world: World): Posture = with(world) {
         shelf = shelf.pagesOf(this),
         standing = standingOf(this, ear),
         quietNote = quietNoteOf(this),
-        missedNotes = missed
+        missedNotes = missed,
+        news = news
     )
 }
 
@@ -141,6 +144,7 @@ private fun standingOf(world: World, ear: Ear): Standing? = with(world) {
         voice.on -> when (activity) {
             Activity.SPEAKING -> Doing.SPEAKING
             Activity.THINKING -> Doing.THINKING
+            Activity.SEARCHING -> Doing.SEARCHING
             else -> Doing.LISTENING
         }
 

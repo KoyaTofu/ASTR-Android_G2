@@ -28,6 +28,6 @@ class Manners(context: Context) : Organ {
     }
 
     private companion object {
-        val TALKING = setOf(Doing.LISTENING, Doing.THINKING, Doing.SPEAKING)
+        val TALKING = setOf(Doing.LISTENING, Doing.THINKING, Doing.SEARCHING, Doing.SPEAKING)
     }
 }

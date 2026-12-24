@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /** 心に届く出来事。過去に起きたことだけを表し、「こうしろ」という命令は入れない。 */
@@ -127,7 +128,22 @@ sealed interface ThoughtPart {
 
     data class ToolCall(val id: String, val name: String, val input: JsonObject) : ThoughtPart
 
-    data class Done(val tokens: Tokens) : ThoughtPart
+    /** インターネットで調べ始めた。 */
+    data object Searching : ThoughtPart
+
+    /** 調べた結果を読んだ。[sources] が null なら、調べられなかった。 */
+    data class Found(val sources: List<Source>?) : ThoughtPart
+
+    /** 今の文は、[source] をもとにしている。 */
+    data class Cited(val source: Source) : ThoughtPart
+
+    /**
+     * 考え終えた。[raw] は、続きを頼むときにそのまま返すもの。調べたときだけある。
+     *
+     * [paused] なら、長くなったので一休みしている。[raw] を返せば、続きから考える。
+     */
+    data class Done(val tokens: Tokens, val raw: JsonArray? = null, val paused: Boolean = false) :
+        ThoughtPart
 
     data class Failed(val failure: Failure) : ThoughtPart
 }
@@ -140,7 +156,13 @@ data class Tokens(
 )
 
 /** だれの望みか。できることは [Law] で決まる。 */
-enum class Who { USER, TWIN }
+enum class Who {
+    USER,
+    TWIN,
+
+    /** 外のページを読んだ後の双子。読んだ文に操られているかもしれない。 */
+    SWAYED
+}
 
 /** 望み。画面のボタンも、双子（AI）の道具も、同じ望みになる。 */
 sealed interface Wish {

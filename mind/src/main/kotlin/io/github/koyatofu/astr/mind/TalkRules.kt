@@ -3,6 +3,7 @@ package io.github.koyatofu.astr.mind
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.serialization.json.JsonArray
 
 /** 1 つの返事で AI に聞く回数の上限。道具の呼び出しが終わらなくなるのを防ぐ。 */
 private const val MAX_ROUNDS = 5
@@ -13,6 +14,15 @@ private const val NOTHING_TO_RETRY = "送り直すものがない"
 
 private val SENTENCE_LIMIT = 10.seconds
 private val REPLY_LIMIT = 60.seconds
+
+/** 調べている間は文が届かないので、長く待つ。 */
+private val SEARCH_LIMIT = 30.seconds
+
+/** 道具を文に書いてしまったときに、頼み直す回数。 */
+private const val MAX_NUDGES = 2
+
+/** 返事と一緒に残す、もとのページの数。 */
+private const val MAX_SOURCES = 5
 private val RETRY_GAP = 500.milliseconds
 private val FOLD_LIMIT = 60.seconds
 private val TROUBLES =
@@ -123,7 +133,8 @@ private fun Moment.think() {
                 retryAt = null,
                 roundText = "",
                 rest = "",
-                calls = emptyList()
+                calls = emptyList(),
+                leaked = false
             )
         )
     }
@@ -132,6 +143,7 @@ private fun Moment.think() {
 internal fun Moment.thought(id: Long, part: ThoughtPart) {
     // もう頼んでいない考えの続きでも、使った分のお金は数える
     if (part is ThoughtPart.Done) spend(part.tokens)
+    if (part is ThoughtPart.Found && part.sources != null) spendSearch()
     when (id) {
         w.reply?.ask?.id -> replyThought(part)
         w.folding?.ask?.id -> foldThought(part)
@@ -143,6 +155,8 @@ private fun Moment.replyThought(part: ThoughtPart) {
     val reply = w.reply ?: return
     when (part) {
         is ThoughtPart.Delta -> {
+            if (reply.leaked) return
+            beforeLeak(reply.rest + part.text)?.let { return leak(it) }
             if (part.text.isNotEmpty()) paceWord()
             // 声の返事の出だしだけは、文の終わりを待たずに話し始める
             val opening = w.voice.on && !w.voice.muted && !reply.spoke
@@ -155,10 +169,89 @@ private fun Moment.replyThought(part: ThoughtPart) {
 
         is ThoughtPart.ToolCall -> change { copy(reply = reply.copy(calls = reply.calls + part)) }
 
-        is ThoughtPart.Done -> endRound(null)
+        ThoughtPart.Searching -> search()
 
-        is ThoughtPart.Failed -> endRound(part.failure)
+        is ThoughtPart.Found -> change {
+            copy(
+                reply = reply.copy(
+                    swayed = true,
+                    found = reply.found + part.sources.orEmpty(),
+                    sentenceDue = now + SEARCH_LIMIT
+                )
+            )
+        }
+
+        is ThoughtPart.Cited -> change {
+            copy(reply = reply.copy(cited = reply.cited + part.source))
+        }
+
+        is ThoughtPart.Done -> endRound(null, part)
+
+        is ThoughtPart.Failed ->
+            if (part.failure == Failure.NO_SEARCH) thinkWithoutSearch() else endRound(part.failure)
     }
+}
+
+/** 道具を文に書き始めた。その前までの文だけを受け取り、残りは、画面にも声にも記録にも出さない。 */
+private fun Moment.leak(before: String) {
+    change {
+        copy(
+            reply = reply?.copy(
+                roundText = reply.roundText.removeSuffix(reply.rest) + before,
+                rest = before,
+                leaked = true
+            )
+        )
+    }
+    flushRest()
+}
+
+/** 道具が動いていないことを [note] で伝えて、続きを考えてもらう。 */
+private fun Moment.nudge(reply: Reply, note: String) {
+    if (reply.nudges >= MAX_NUDGES) return fail(Failure.BROKEN_RESPONSE)
+    val request = checkNotNull(reply.request)
+    val told = listOfNotNull(
+        LlmMessage(LlmMessage.Role.ASSISTANT, reply.roundText)
+            .takeIf { reply.roundText.isNotBlank() },
+        LlmMessage(LlmMessage.Role.USER, note)
+    )
+    change {
+        copy(
+            reply = reply.copy(
+                nudges = reply.nudges + 1,
+                sentenceDue = now + SENTENCE_LIMIT,
+                request = request.copy(messages = request.messages + told)
+            )
+        )
+    }
+    think()
+}
+
+// 「覚えた」と言ったのに、覚える道具を使っていない。1 つの返事で 1 回だけ確かめる
+private fun Reply.onlySaysKept() = !recorded && nudges == 0 && saysKept(text)
+
+/** 調べ始めた。黙って待たせないように、まだ何も言っていなければ、ひとこと言う。 */
+private fun Moment.search() {
+    flushRest()
+    if (w.reply?.spoke == false) addSentence(FallbackLines.LOOKING)
+    val reply = w.reply ?: return
+    change {
+        copy(
+            reply = reply.copy(
+                looking = true,
+                sentenceDue = now + SEARCH_LIMIT,
+                replyDue = maxOf(reply.replyDue, now + REPLY_LIMIT)
+            )
+        )
+    }
+}
+
+/** 調べものが使えないので、頼みを作り直して、調べずに答えてもらう。 */
+private fun Moment.thinkWithoutSearch() {
+    // 調べない頼みでも同じ失敗なら、ほかに訳がある
+    if (w.searchOff) return endRound(Failure.BROKEN_RESPONSE)
+    change { copy(searchOff = true, reply = reply?.copy(request = null, looking = false)) }
+    think()
 }
 
 private fun Moment.addSentence(sentence: String) {
@@ -168,6 +261,7 @@ private fun Moment.addSentence(sentence: String) {
             reply = reply.copy(
                 text = reply.text + sentence,
                 spoke = reply.spoke || sentence.isNotBlank(),
+                looking = reply.looking && sentence.isBlank(),
                 sentenceDue = now + SENTENCE_LIMIT
             )
         )
@@ -175,34 +269,57 @@ private fun Moment.addSentence(sentence: String) {
     say(sentence)
 }
 
-private fun Moment.endRound(failure: Failure?) {
+private fun Moment.flushRest() {
     w.reply?.rest?.ifEmpty { null }?.let {
         change { copy(reply = reply?.copy(rest = "")) }
         addSentence(it)
     }
+}
+
+private fun Moment.endRound(failure: Failure?, done: ThoughtPart.Done? = null) {
+    flushRest()
     val reply = w.reply ?: return
     val empty = reply.roundText.isBlank() && reply.calls.isEmpty()
-    // もう話した後なら、空で終わっても失敗ではない
-    val hopeful = if (failure == null) !reply.spoke else failure in RETRIED
+    // もう話した後なら、空で終わっても失敗ではない。調べると言っただけなら、まだ答えていない
+    val unanswered = !reply.spoke || reply.looking
+    val hopeful = if (failure == null) unanswered else failure in RETRIED
     when {
+        done?.paused == true -> nextRound(reply, done.raw, emptyList())
+
+        failure == null && reply.leaked && reply.calls.isEmpty() -> nudge(reply, NUDGE)
+
         empty && hopeful && !reply.retried -> change {
             copy(reply = reply.copy(ask = null, retried = true, retryAt = now + RETRY_GAP))
         }
 
         failure != null -> fail(failure)
 
-        reply.calls.isEmpty() -> finishReply()
+        reply.calls.isEmpty() -> when {
+            reply.looking -> fail(Failure.BROKEN_RESPONSE)
+            reply.onlySaysKept() -> nudge(reply, NOT_KEPT)
+            else -> finishReply()
+        }
 
-        else -> useTools(reply)
+        else -> useTools(reply, done?.raw)
     }
 }
 
 /** 道具を使い、結果を持って次の回へ進む。使うのも心の中なので、途中で割り込まれない。 */
-private fun Moment.useTools(before: Reply) {
+private fun Moment.useTools(before: Reply, raw: JsonArray?) {
     val results = before.calls.map { call -> ToolResult(call.id, use(call)) }
     val reply = w.reply ?: return
     // もう話し終えていれば、結果を聞かなくてよい道具のために聞き直さない
-    if (reply.spoke && reply.calls.all { it.name in LAST_TOOLS }) return finishReply()
+    val answered = reply.spoke && !reply.looking && !reply.leaked
+    if (answered && !reply.onlySaysKept() &&
+        reply.calls.all { it.name in LAST_TOOLS }
+    ) {
+        return finishReply()
+    }
+    nextRound(reply, raw, results)
+}
+
+/** 届いたものと道具の結果を足して、続きを考えてもらう。 */
+private fun Moment.nextRound(reply: Reply, raw: JsonArray?, results: List<ToolResult>) {
     if (reply.round + 1 >= MAX_ROUNDS) {
         // 黙って終わると、頼みが済んだのか分からない
         change { copy(reply = reply.copy(overloaded = true)) }
@@ -210,9 +327,10 @@ private fun Moment.useTools(before: Reply) {
         return finishReply()
     }
     val request = checkNotNull(reply.request)
-    val told = listOf(
-        LlmMessage(LlmMessage.Role.ASSISTANT, reply.roundText, toolCalls = reply.calls),
-        LlmMessage(LlmMessage.Role.USER, "", toolResults = results)
+    val told = listOfNotNull(
+        LlmMessage(LlmMessage.Role.ASSISTANT, reply.roundText, toolCalls = reply.calls, raw = raw),
+        // 一休みの続きを頼むときは、何も足さない
+        LlmMessage(LlmMessage.Role.USER, "", toolResults = results).takeIf { results.isNotEmpty() }
     )
     change {
         copy(
@@ -237,6 +355,11 @@ private fun Moment.finishReply() {
             finishedTools = if (reply.overloaded) finishedTools else emptyList()
         )
     }
+    // 画面を見ておらず、声でも伝えていなければ、後から知らせる
+    val heard = w.voice.on && !w.voice.muted
+    if (reply.swayed && !w.senses.visible && !heard) {
+        change { copy(news = News(reply.lineId, reply.text)) }
+    }
     finishIntroduction()
 }
 
@@ -251,6 +374,11 @@ private fun Moment.fail(failure: Failure) {
     if (reply.text.isBlank()) {
         val line = FallbackLines.lineFor(failure)
         close(reply, line, LineStatus.FAILED, failure)
+        say(line)
+    } else if (reply.looking || reply.leaked) {
+        // 「調べるね」や「覚えるね」と言ったまま、黙って終わらない
+        val line = if (reply.leaked) FallbackLines.UNDONE else FallbackLines.NOT_FOUND
+        close(reply, reply.text + line, LineStatus.FAILED, failure)
         say(line)
     } else {
         close(reply, reply.text + FallbackLines.CUT_MARK, LineStatus.CUT)
@@ -275,12 +403,26 @@ private fun Moment.close(reply: Reply, text: String, status: LineStatus, failure
             copy(
                 lines = lines.map {
                     if (it.id != reply.lineId) return@map it
-                    it.copy(text = text, status = status, failure = failure)
+                    it.copy(
+                        text = text,
+                        status = status,
+                        failure = failure,
+                        sources = reply.sources()
+                    )
                 }
             )
         }
     }
     fold(reply.day)
+}
+
+/** 画面に出すページ。もとにしたと言われたものがなければ、読んだものを出す。 */
+private fun Reply.sources(): List<Source> = if (looking ||
+    leaked
+) {
+    emptyList()
+} else {
+    cited.ifEmpty { found }.distinctBy { it.url }.take(MAX_SOURCES)
 }
 
 internal fun Moment.passReply() {
@@ -318,7 +460,8 @@ private fun Moment.foldThought(part: ThoughtPart) {
         is ThoughtPart.Delta ->
             change { copy(folding = folding.copy(text = folding.text + part.text)) }
 
-        is ThoughtPart.ToolCall -> Unit
+        is ThoughtPart.ToolCall, ThoughtPart.Searching, is ThoughtPart.Found,
+        is ThoughtPart.Cited -> Unit
 
         is ThoughtPart.Failed -> change { copy(folding = null) }
 
@@ -342,7 +485,8 @@ private fun Moment.ponderThought(part: ThoughtPart) {
         is ThoughtPart.Delta ->
             change { copy(pondering = pondering.copy(text = pondering.text + part.text)) }
 
-        is ThoughtPart.ToolCall -> Unit
+        is ThoughtPart.ToolCall, ThoughtPart.Searching, is ThoughtPart.Found,
+        is ThoughtPart.Cited -> Unit
 
         is ThoughtPart.Failed -> change { copy(pondering = null) }
 

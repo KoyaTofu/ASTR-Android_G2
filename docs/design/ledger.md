@@ -12,6 +12,8 @@
 | UC1-4 | 声とテキストの切り替え | `TalkRules` | Talk |
 | UC1-5 | 返事の中身を考える | `Prompts`、`Brain` | Talk、`AnthropicTest` |
 | UC1-6 | 会話を終える | `ToolRules`、`VoiceRules` | Talk |
+| UC1-9 | 調べもの・学習相手 | `TalkRules`、`Prompts`、`Law`、`AnthropicStream` | Talk、`AnthropicTest`、`WholeBodyTest` |
+| UC1-10 | 後からお知らせ（調べた答えだけ） | `TalkRules`、姿勢 `News`、`Notes` | Talk |
 | UC2-1〜UC2-6 | はじめて使う日 | `TwinRules`、`ui/onboarding` | Twin、`WholeBodyTest` |
 | UC2-7 | API キーの入力 | `TwinRules`、`ui/settings` | Twin、`AnthropicTest`、`WholeBodyTest` |
 | UC2-8 | 今月の使用量 | `Self.kt` の `Money` | Twin |

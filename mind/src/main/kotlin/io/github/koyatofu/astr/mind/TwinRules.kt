@@ -147,6 +147,8 @@ internal fun Moment.keyTried(id: Long, failure: Failure?) {
     change {
         copy(
             keyTrial = null,
+            // 設定を直してからキーを確かめたら、また調べてみる
+            searchOff = searchOff && failure != null,
             keyStatus = failure?.let(KeyStatus::Unusable) ?: KeyStatus.Usable
         )
     }
@@ -173,6 +175,9 @@ private object Price {
     const val CACHE_WRITE = 125_000L
     const val CACHE_READ = 10_000L
     const val PER = 1_000_000L
+
+    /** 1 回調べるごと（0.01 ドル）。調べられなかった回は、かからない。 */
+    const val SEARCH = 10_000L
 }
 
 internal fun costOf(tokens: Tokens): Long {
@@ -182,11 +187,15 @@ internal fun costOf(tokens: Tokens): Long {
 }
 
 /** 使った分を足し、目安額に届いたら、月に 1 回だけ知らせる。 */
-internal fun Moment.spend(tokens: Tokens) {
+internal fun Moment.spend(tokens: Tokens) = spend(1, costOf(tokens))
+
+internal fun Moment.spendSearch() = spend(0, Price.SEARCH)
+
+private fun Moment.spend(calls: Int, microUsd: Long) {
     val month = now.toMonth(w.zone)
     changeSelf {
         val spent = money.spentIn(month)
-        val next = Spent(spent.calls + 1, spent.microUsd + costOf(tokens))
+        val next = Spent(spent.calls + calls, spent.microUsd + microUsd)
         copy(money = money.copy(months = money.months + (month.toString() to next)))
     }
     tellBudget(month)

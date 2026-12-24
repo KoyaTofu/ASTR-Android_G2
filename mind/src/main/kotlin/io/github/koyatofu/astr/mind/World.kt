@@ -42,6 +42,11 @@ data class World(
     /** 最後まで届いた返事の番号。ここまでの発言には、もう答えた。 */
     val answeredUntil: Long? = null,
 
+    /** 調べものが使えないと分かった。アプリを開き直すまで、頼まない。 */
+    val searchOff: Boolean = false,
+    /** 画面も声も届かない間に出た、調べものの答え。画面を見たら消える。 */
+    val news: News? = null,
+
     val folding: Folding? = null,
     val pondering: Pondering? = null,
     val ponderedFor: PersonalityAnswers? = null,
@@ -74,6 +79,7 @@ data class World(
         get() = when {
             voice.saying.isNotEmpty() -> Activity.SPEAKING
             voice.listening != null -> Activity.LISTENING
+            reply?.looking == true -> Activity.SEARCHING
             reply != null -> Activity.THINKING
             else -> Activity.IDLE
         }
@@ -87,7 +93,7 @@ data class World(
 enum class Mode { UNKNOWN, NORMAL, QUIET }
 
 /** 双子が今何をしているか。 */
-enum class Activity { IDLE, LISTENING, THINKING, SPEAKING }
+enum class Activity { IDLE, LISTENING, THINKING, SEARCHING, SPEAKING }
 
 /** 声の会話。 */
 data class Voice(
@@ -159,8 +165,23 @@ data class Reply(
     val retried: Boolean = false,
     val retryAt: Instant? = null,
     val request: LlmRequest? = null,
-    val answering: Answering? = null
+    val answering: Answering? = null,
+    /** この回に、道具を文に書いてしまった。続きは捨てて、頼み直す。 */
+    val leaked: Boolean = false,
+    val nudges: Int = 0,
+    /** この返事の中で、覚える道具を使った。 */
+    val recorded: Boolean = false,
+    /** 調べ始めてから、まだ答えの文が出ていない。 */
+    val looking: Boolean = false,
+    /** 外のページを読んだ。ここから先は、双子の望みを [Who.SWAYED] のものとして扱う。 */
+    val swayed: Boolean = false,
+    /** 読んだページと、答えのもとにしたページ。 */
+    val found: List<Source> = emptyList(),
+    val cited: List<Source> = emptyList()
 )
+
+/** 後から知らせる答え。 */
+data class News(val lineId: Long, val text: String)
 
 /**
  * 双子が今答えている、利用者の発言。

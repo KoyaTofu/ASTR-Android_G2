@@ -20,9 +20,13 @@ internal object AnthropicFailures {
             status == 402 -> Failure.NO_CREDIT
             status == 429 && code == SPEND_LIMIT_CODE -> Failure.SPEND_LIMIT
             status == 429 || status == 529 || status >= 500 -> Failure.UNAVAILABLE
+            status == 400 && error.string("message").orEmpty().aboutSearch() -> Failure.NO_SEARCH
             else -> Failure.BROKEN_RESPONSE
         }
     }
+
+    // 組織の設定で止められていると、道具を渡しただけで、頼み全体が断られる
+    private fun String.aboutSearch() = replace('_', ' ').contains("web search", ignoreCase = true)
 
     /** ストリームの途中で届いた `error` イベントから分ける。 */
     fun fromStreamError(data: JsonObject): Failure {

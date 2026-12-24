@@ -6,6 +6,27 @@ private const val ENDS = "。！？!?\n"
 private const val OPENING_LENGTH = 5
 private const val CLOSERS = "」』）)】"
 
+/**
+ * AI が道具を呼ぶつもりで、返事の文に書いてしまった印の出だし。
+ *
+ * 考えさせずに早く答えさせると、まれに起きる。道具は動いておらず、読んで聞かせる中身でもない。
+ */
+private val LEAK = Regex(
+    "</?(antml:)?(function_calls|function_results|invoke|parameter|" +
+        "tool_use|tool_call|tool_result|thinking)\\b"
+)
+
+/** 印が混じっていたら、その前までの文。混じっていなければ null。 */
+internal fun beforeLeak(text: String): String? =
+    LEAK.find(text)?.let { text.substring(0, it.range.first).trimEnd() }
+
+private val KEPT = Regex(
+    "覚え(た(よ|から|ので|わ|。|！|!|$)|ました|(てお|と)(くね|くよ|く。|く！|きます|いた))"
+)
+
+/** 「覚えた」と言い切っているか。「覚えた？」のような問いかけは入れない。 */
+internal fun saysKept(text: String): Boolean = KEPT.containsMatchIn(text)
+
 /** 文の中のリンク。画面も、同じ見分け方で押せるようにする。 */
 val WEB_LINK = Regex("https?://[A-Za-z0-9_./?=&%#~:+@!$,;*-]*[A-Za-z0-9_/=&%#~+-]")
 private val APP_NAME = Regex("(?<![A-Za-z])ASTR(?![A-Za-z])")

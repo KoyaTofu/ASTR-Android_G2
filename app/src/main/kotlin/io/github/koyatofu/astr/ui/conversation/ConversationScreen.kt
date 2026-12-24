@@ -14,16 +14,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,6 +69,7 @@ import io.github.koyatofu.astr.R
 import io.github.koyatofu.astr.mind.Activity
 import io.github.koyatofu.astr.mind.Forgetting
 import io.github.koyatofu.astr.mind.Notice
+import io.github.koyatofu.astr.mind.Source
 import io.github.koyatofu.astr.mind.Speaker
 import io.github.koyatofu.astr.ui.VOICE_PERMISSIONS
 import io.github.koyatofu.astr.ui.VoiceOutsideDialog
@@ -546,8 +550,37 @@ private fun BubbleRow(bubble: Bubble, onRetry: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
+        if (bubble.sources.isNotEmpty()) SourceList(bubble.sources)
         if (bubble.canRetry) {
             TextButton(onClick = onRetry) { Text(stringResource(R.string.conversation_retry)) }
+        }
+    }
+}
+
+/** 答えのもとにしたページ。押すとブラウザで開く。 */
+@Composable
+private fun SourceList(sources: List<Source>) {
+    val openLink = rememberLinkOpener()
+    Column(modifier = Modifier.widthIn(max = 300.dp).padding(start = 14.dp, top = 4.dp)) {
+        Text(
+            stringResource(R.string.conversation_sources),
+            style = MaterialTheme.typography.labelSmall,
+            color = AstrColors.Muted
+        )
+        sources.forEach { source ->
+            // 見出しは書いた人が決められるので、どこのページかも見せる
+            Text(
+                "${source.title}（${source.site}）",
+                style = MaterialTheme.typography.bodySmall,
+                color = AstrColors.Listening,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clickable { openLink(source.url) }
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .wrapContentHeight()
+            )
         }
     }
 }

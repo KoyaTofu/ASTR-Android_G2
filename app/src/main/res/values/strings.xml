@@ -4,6 +4,7 @@
     <string name="conversation_mic_in_use">マイク使用中</string>
     <string name="conversation_waiting">…</string>
     <string name="conversation_today">今日</string>
+    <string name="conversation_sources">もとにしたページ</string>
     <string name="conversation_retry">もう一度送る</string>
     <string name="conversation_input_hint">文字で話す</string>
     <string name="conversation_send">送る</string>
@@ -16,6 +17,7 @@
     <string name="activity_idle">待機中</string>
     <string name="activity_listening">聞いています</string>
     <string name="activity_thinking">考えています</string>
+    <string name="activity_searching">調べています</string>
     <string name="activity_speaking">話しています</string>
     <string name="notice_no_api_key">API キーを入れると話せるよ</string>
     <string name="notice_mic_permission">マイクを使えるようにすると、声で話せるよ</string>
@@ -67,6 +69,8 @@
     <string name="timer_stop">止める</string>
     <string name="timer_cancel">やめる</string>
     <string name="timer_needs_permission">アラームとリマインダーを許可すると、タイマーを使えるよ</string>
+    <string name="notify_news_channel">調べものの答え</string>
+    <string name="notify_news">調べ終わったよ</string>
     <string name="notify_timer_channel">タイマー</string>
     <string name="notify_timer_ringing">時間だよ</string>
     <string name="notify_timer_missed">%1$s（%2$s）の時間が過ぎたよ</string>

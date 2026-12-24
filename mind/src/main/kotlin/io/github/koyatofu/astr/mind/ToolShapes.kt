@@ -150,7 +150,7 @@ internal val REMEMBER = LlmTool(
         "その場かぎりのことや、もう覚えていることには使わない。" +
         "似たことを覚えていそうなら、先に list_memories で確かめ、あれば revise_memory で直す。" +
         "パスワード、カードや口座の番号、API キーは、頼まれても覚えない。" +
-        "覚えたことを、いちいち長く報告しない。",
+        "覚えたら、返事の中で軽く触れるだけにする。",
     inputSchema = schema("category", "title", "text") {
         category()
         title()
@@ -290,3 +290,6 @@ internal val TOOLS = listOf(
 
 /** 読むだけで、何も変えない道具。 */
 internal val READING_TOOLS = setOf(LIST.name, READ.name, FIND.name)
+
+/** 使えば、結果を見て「覚えた」と言ってよい道具。 */
+internal val RECORDING_TOOLS = setOf(REMEMBER.name, REVISE.name, CHANGE_SPEECH.name)

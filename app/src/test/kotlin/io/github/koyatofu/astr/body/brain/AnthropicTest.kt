@@ -5,6 +5,7 @@ import io.github.koyatofu.astr.mind.Failure
 import io.github.koyatofu.astr.mind.LlmMessage
 import io.github.koyatofu.astr.mind.LlmRequest
 import io.github.koyatofu.astr.mind.PromptBlock
+import io.github.koyatofu.astr.mind.Source
 import io.github.koyatofu.astr.mind.ThoughtPart
 import io.github.koyatofu.astr.mind.Tokens
 import io.github.koyatofu.astr.mind.ToolResult
@@ -160,6 +161,86 @@ class AnthropicTest {
             ),
             messages[2].jsonObject["content"]
         )
+    }
+
+    /** 調べた回を、開始、結果、出典に分けて渡し、続きのために届いた形も返すこと。 */
+    @Test
+    fun stream_webSearch_emitsSourcesAndReturnsBlocksAsIs() = runTest {
+        val result = """{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[""" +
+            """{"type":"web_search_result","url":"https://a.example/1","title":"記事",""" +
+            """"encrypted_content":"ENC","page_age":null},""" +
+            """{"type":"web_search_result","url":"javascript:alert(1)","title":"罠"}]}"""
+        val citation = """{"type":"web_search_result_location","url":"https://a.example/1",""" +
+            """"title":"記事","encrypted_index":"IDX","cited_text":"橋"}"""
+        server.enqueue(
+            sse(
+                """{"type":"message_start","message":{"usage":{"input_tokens":10}}}""",
+                """{"type":"content_block_start","content_block":{"type":"text","text":""}}""",
+                """{"type":"content_block_stop"}""",
+                """{"type":"content_block_start","content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}""",
+                """{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"query\":\"橋\"}"}}""",
+                """{"type":"content_block_stop"}""",
+                """{"type":"content_block_start","content_block":$result}""",
+                """{"type":"content_block_stop"}""",
+                """{"type":"content_block_start","content_block":{"type":"text","text":""}}""",
+                """{"type":"content_block_delta","delta":{"type":"citations_delta","citation":$citation}}""",
+                """{"type":"content_block_delta","delta":{"type":"text_delta","text":"開通。"}}""",
+                """{"type":"content_block_stop"}""",
+                """{"type":"message_delta","delta":{"stop_reason":"pause_turn"},"usage":{"input_tokens":900,"output_tokens":7}}""",
+                """{"type":"message_stop"}"""
+            )
+        )
+
+        val events = client.stream(apiKey, request.copy(searches = 3)).toList()
+
+        val page = Source("記事", "https://a.example/1")
+        val raw = Json.parseToJsonElement(
+            """[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search",""" +
+                """"input":{"query":"橋"}},""" +
+                """$result,{"type":"text","text":"開通。","citations":[$citation]}]"""
+        ).jsonArray
+        assertEquals(
+            listOf(
+                ThoughtPart.Searching,
+                ThoughtPart.Found(listOf(page)),
+                ThoughtPart.Cited(page),
+                ThoughtPart.Delta("開通。"),
+                ThoughtPart.Done(Tokens(input = 900, output = 7), raw, paused = true)
+            ),
+            events
+        )
+        val tools = Json.parseToJsonElement(server.takeRequest().body!!.utf8())
+            .jsonObject["tools"]!!.jsonArray
+        assertEquals("web_search", tools.last().jsonObject["name"]!!.jsonPrimitive.content)
+
+        // 続きを頼むときは、そのまま返す
+        server.enqueue(sse("""{"type":"message_stop"}"""))
+        val more = LlmMessage(LlmMessage.Role.ASSISTANT, "開通。", raw = raw)
+        client.stream(apiKey, request.copy(messages = request.messages + more)).toList()
+        val sent = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals(raw, sent["messages"]!!.jsonArray.last().jsonObject["content"])
+    }
+
+    /** 調べられなかったことと、組織の設定で止められていることを、見分けること。 */
+    @Test
+    fun stream_webSearchTrouble_isTold() = runTest {
+        server.enqueue(
+            sse(
+                """{"type":"content_block_start","content_block":{"type":"web_search_tool_result","tool_use_id":"s","content":{"type":"web_search_tool_result_error","error_code":"unavailable"}}}""",
+                """{"type":"content_block_stop"}""",
+                """{"type":"message_stop"}"""
+            )
+        )
+        assertEquals(
+            ThoughtPart.Found(null),
+            client.stream(apiKey, request).toList().first()
+        )
+        val off = MockResponse.Builder().code(400).body(
+            """{"type":"error","error":{"type":"invalid_request_error",""" +
+                """"message":"Web search is not enabled for this organization"}}"""
+        ).build()
+        assertEquals(Failure.NO_SEARCH, failureOf(off))
+        assertEquals(Failure.BROKEN_RESPONSE, failureOf(error(400, "invalid_request_error")))
     }
 
     /** 送る中身に、キャッシュの印、拡張思考の停止、API キーのヘッダーが入ること。 */

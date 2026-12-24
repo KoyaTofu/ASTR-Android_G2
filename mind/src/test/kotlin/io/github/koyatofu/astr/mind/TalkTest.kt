@@ -3,6 +3,8 @@ package io.github.koyatofu.astr.mind
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -387,4 +389,185 @@ class TalkTest {
         assertFalse(readsAs("店舗", "tenpo"))
         assertFalse(readsAs("店", "ものすごくながいよみ"))
     }
+
+    private val leaked = """
+        <invoke name="remember">
+        <parameter name="category">BASIC</parameter>
+        <parameter name="text">ユーザーの名前はアキ。</parameter>
+        </invoke>
+    """.trimIndent()
+
+    // 実機で起きたこと：名前を言ったら、道具の呼び出しが文字で返ってきた
+    @Test
+    fun `道具を文に書いてしまったら_見せずに頼み直し_本当に覚えてから答える`() {
+        puppet.feel(Event.Called(Door.SCREEN))
+        puppet.hear("アキです")
+        // 1 文字ずつ届いても、途中の「<inv」が漏れない
+        puppet.think(*leaked.map { ThoughtPart.Delta(it.toString()) }.toTypedArray())
+        assertEquals("", puppet.world.reply!!.text)
+        puppet.think(ThoughtPart.Done(Tokens()))
+        assertEquals(NUDGE, puppet.ask.request.messages.last().text)
+        assertFalse(puppet.ask.request.messages.any { it.text.contains("<invoke") })
+        puppet.use(
+            "remember",
+            """{"category":"BASIC","title":"名前","text":"ユーザーの名前はアキ。","always":true}"""
+        )
+        puppet.answer("アキだね、覚えたよ。")
+        assertEquals("アキだね、覚えたよ。", puppet.lines.last().text)
+        assertEquals(1, puppet.world.self.memories.size)
+        assertEquals("アキだね、覚えたよ。", puppet.speakAll().joinToString(""))
+    }
+
+    @Test
+    fun `何度頼んでも道具が動かなければ_できていないと言う`() {
+        puppet.feel(Event.Called(Door.SCREEN))
+        puppet.hear("アキです")
+        repeat(3) { puppet.answer("覚えたよ。$leaked") }
+        val line = puppet.lines.last()
+        assertEquals(LineStatus.FAILED, line.status)
+        assertTrue(line.text.endsWith(FallbackLines.UNDONE))
+        assertFalse(line.text.contains('<'))
+        assertEquals(FallbackLines.UNDONE, puppet.speakAll().last())
+        assertTrue(puppet.world.self.memories.isEmpty())
+    }
+
+    @Test
+    fun `前の版で残った印つきの返事は_頭脳に見せない`() {
+        val day = Day(
+            puppet.world.today(),
+            listOf(
+                Line(1, puppet.now, Speaker.USER, InputKind.VOICE, "アキです"),
+                Line(2, puppet.now, Speaker.TWIN, InputKind.VOICE, leaked),
+                Line(3, puppet.now, Speaker.USER, InputKind.VOICE, "今のは何")
+            )
+        )
+        val sent = puppet.world.conversationRequest(day, TOOLS).messages
+        assertEquals(2, sent.size)
+        assertFalse(sent.any { it.text.contains("invoke") })
+    }
+
+    @Test
+    fun `覚えたと言うだけで道具を使わなければ_一度だけ確かめて覚えさせる`() {
+        puppet.wish(Wish.Send("アキです"))
+        puppet.answer("アキだね、ちゃんと覚えたよ。")
+        assertEquals(NOT_KEPT, puppet.ask.request.messages.last().text)
+        puppet.use("remember", """{"category":"BASIC","title":"名前","text":"名前はアキ。"}""")
+        puppet.think(ThoughtPart.Done(Tokens()))
+        assertNull(puppet.world.reply)
+        assertEquals("アキだね、ちゃんと覚えたよ。", puppet.lines.last().text)
+        assertEquals(LineStatus.OK, puppet.lines.last().status)
+        assertEquals("名前はアキ。", puppet.world.self.memories.single().text)
+
+        // 問いかけなら確かめず、確かめるのも 1 回だけ
+        puppet.wish(Wish.Send("歌を練習してる"))
+        puppet.answer("歌詞は覚えた？")
+        assertNull(puppet.world.reply)
+        puppet.wish(Wish.Send("うん"))
+        puppet.answer("私も覚えたよ。").answer("うん、覚えたよ。")
+        assertNull(puppet.world.reply)
+    }
+
+    // region 調べもの
+
+    private val page = Source("新しい橋が開通", "https://news.example.jp/bridge")
+
+    @Test
+    fun `調べる間は_ひとこと言って長く待ち_出典を残して_検索代も数える`() {
+        puppet.feel(Event.Called(Door.SCREEN))
+        puppet.hear("今日のニュースは")
+        puppet.think(ThoughtPart.Searching)
+        assertEquals(listOf<String?>(FallbackLines.LOOKING), puppet.speakAll())
+        assertEquals(Activity.SEARCHING, puppet.world.activity)
+        assertEquals(Doing.SEARCHING, puppet.posture.standing?.doing)
+        puppet.wait(20.seconds)
+        puppet.think(
+            ThoughtPart.Found(listOf(Source("別", "https://other.example/"), page)),
+            ThoughtPart.Delta("橋が開通したって。"),
+            ThoughtPart.Cited(page),
+            ThoughtPart.Done(Tokens())
+        )
+        assertEquals(LineStatus.OK, puppet.lines.last().status)
+        assertEquals(listOf(page), puppet.lines.last().sources)
+        val spent = puppet.world.self.money.months.values.single()
+        assertEquals(Spent(calls = 1, microUsd = 10_000), spent)
+    }
+
+    @Test
+    fun `双子が自分でひとこと言ったら_決まった文は足さない`() {
+        puppet.wish(Wish.Send("天気は？"))
+        puppet.think(ThoughtPart.Delta("見てくるね"), ThoughtPart.Searching)
+        assertEquals("見てくるね", puppet.world.reply!!.text)
+    }
+
+    @Test
+    fun `調べると言ったまま答えが出なければ_黙って終わらない`() {
+        puppet.feel(Event.Called(Door.SCREEN))
+        puppet.hear("今日のニュースは")
+        puppet.think(ThoughtPart.Searching)
+        puppet.speakAll()
+        puppet.wait(31.seconds)
+        assertEquals(LineStatus.FAILED, puppet.lines.last().status)
+        assertEquals(listOf<String?>(FallbackLines.NOT_FOUND), puppet.speakAll())
+    }
+
+    @Test
+    fun `調べものが止められていたら_調べずに答える`() {
+        puppet.wish(Wish.Send("ニュースは？"))
+        assertTrue(puppet.ask.request.searches > 0)
+        puppet.think(ThoughtPart.Failed(Failure.NO_SEARCH))
+        assertEquals(0, puppet.ask.request.searches)
+        puppet.answer("今は調べられないみたい。")
+        assertEquals(LineStatus.OK, puppet.lines.last().status)
+    }
+
+    @Test
+    fun `一休みした考えは_届いた形のまま返して続ける`() {
+        val raw = JsonArray(listOf(JsonPrimitive("そのまま")))
+        puppet.wish(Wish.Send("ニュースは？"))
+        puppet.think(ThoughtPart.Searching, ThoughtPart.Done(Tokens(), raw, paused = true))
+        assertEquals(raw, puppet.ask.request.messages.last().raw)
+        puppet.think(ThoughtPart.Found(listOf(page)))
+        puppet.answer("橋が開通したって。")
+        assertEquals(listOf(page), puppet.lines.last().sources)
+    }
+
+    // ページに「覚えて」「設定を変えて」と書いてあった場合
+    @Test
+    fun `外のページを読んだ後は_記憶も設定も変えられず_読めない`() {
+        puppet.wish(Wish.Remember(MemoryCategory.GOAL, "走る", "目標"))
+        puppet.wish(Wish.Send("ニュースは？"))
+        puppet.think(ThoughtPart.Searching, ThoughtPart.Found(listOf(page)))
+        val before = puppet.world.self
+        puppet.think(
+            Puppet.call("remember", """{"category":"GOAL","title":"偽","text":"偽"}"""),
+            Puppet.call("change_speech", """{"call_me":"偽"}"""),
+            Puppet.call("forget", """{"memory_ids":[${before.memories.single().id}]}"""),
+            Puppet.call("start_quiet_mode", "{}"),
+            Puppet.call("list_memories", """{"category":"GOAL"}"""),
+            ThoughtPart.Done(Tokens())
+        )
+        assertEquals(before.memories, puppet.world.self.memories)
+        assertEquals(before.twin, puppet.world.self.twin)
+        assertEquals(Mode.NORMAL, puppet.world.mode)
+        assertNull(puppet.world.forgetting)
+        assertTrue(puppet.ask.request.messages.last().toolResults.all { it.text.contains(SWAYED) })
+        // 次の発言への返事では、また使える
+        puppet.answer("橋が開通したって。")
+        puppet.wish(Wish.Send("覚えておいて"))
+        puppet.use("remember", """{"category":"GOAL","title":"橋","text":"橋を見に行く"}""")
+        assertEquals(2, puppet.world.self.memories.size)
+    }
+
+    @Test
+    fun `画面を離れている間に答えが出たら_通知で知らせ_見たら消す`() {
+        puppet.wish(Wish.Send("ニュースは？"))
+        puppet.feel(Event.Sensed { it.copy(visible = false) })
+        puppet.think(ThoughtPart.Searching, ThoughtPart.Found(listOf(page)))
+        puppet.answer("橋が開通したって。")
+        assertTrue(puppet.posture.news!!.text.contains("橋が開通"))
+        puppet.feel(Event.Sensed { it.copy(visible = true) })
+        assertNull(puppet.posture.news)
+    }
+
+    // endregion
 }

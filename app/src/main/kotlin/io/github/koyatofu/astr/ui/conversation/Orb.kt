@@ -35,6 +35,9 @@ internal fun Orb(uiState: ConversationUiState, actions: ConversationActions) {
         Activity.THINKING ->
             Triple(R.string.activity_thinking, AstrColors.Thinking, AstrColors.ThinkingDim)
 
+        Activity.SEARCHING ->
+            Triple(R.string.activity_searching, AstrColors.Thinking, AstrColors.ThinkingDim)
+
         Activity.SPEAKING ->
             Triple(R.string.activity_speaking, AstrColors.Speaking, AstrColors.SpeakingDim)
     }

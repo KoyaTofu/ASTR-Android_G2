@@ -53,16 +53,51 @@ class RehearsalApplication : AstrApplication() {
                     "GET" -> MockResponse(body = """{"id":"model"}""")
 
                     else -> MockResponse(
-                        body = listOf(
-                            """{"type":"content_block_delta","delta":""" +
-                                """{"type":"text_delta","text":"やあ。今日は何をする？"}}""",
-                            """{"type":"message_stop"}"""
-                        ).joinToString("") { "data: $it\n\n" }
+                        body = (replyTo(request.body!!.utf8()) + """{"type":"message_stop"}""")
+                            .joinToString("") { "data: $it\n\n" }
                     )
                 }
             }
             start()
         }
+
+        /** 名前を言うと、1 回目は道具を文に書いてしまう。実機で起きたことの再現。 */
+        private fun replyTo(asked: String): List<String> = when {
+            "新しい橋は" in asked -> block(
+                """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}"""
+            ) + block(
+                """{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[$PAGE]}"""
+            ) + block(
+                """{"type":"text","text":""}""",
+                """{"type":"citations_delta","citation":$PAGE}""",
+                """{"type":"text_delta","text":"きのう開通したって。"}"""
+            )
+
+            "tool_use_id" in asked -> say("アキだね。覚えたよ。")
+
+            "アプリからの知らせ" in asked -> block(
+                """{"type":"tool_use","id":"toolu_1","name":"remember","input":{}}""",
+                """{"type":"input_json_delta","partial_json":"{\"category\":\"BASIC\","}""",
+                """{"type":"input_json_delta","partial_json":""" +
+                    """"\"title\":\"名前\",\"text\":\"名前はアキ。\"}"}"""
+            )
+
+            "アキです" in asked -> say(
+                """<invoke name=\"remember\">\n<parameter name=\"text\">アキ</parameter>\n</invoke>"""
+            )
+
+            else -> say("やあ。今日は何をする？")
+        }
+
+        private fun say(text: String) =
+            block("""{"type":"text","text":""}""", """{"type":"text_delta","text":"$text"}""")
+
+        private fun block(start: String, vararg deltas: String) =
+            listOf("""{"type":"content_block_start","content_block":$start}""") +
+                deltas.map { """{"type":"content_block_delta","delta":$it}""" } +
+                """{"type":"content_block_stop"}"""
+
+        private const val PAGE = """{"url":"https://news.example.jp/1","title":"新しい橋が開通"}"""
     }
 }
 
@@ -136,6 +171,20 @@ class WholeBodyTest {
             }
             waitFor("テトリスしながら話したい")
             picture("4-talk")
+
+            // 道具を文に書いてしまっても、画面には出さず、頼み直して本当に覚える
+            compose.onNode(hasSetTextAction()).performTextInput("アキです")
+            compose.onNodeWithText("送る").performClick()
+            waitFor("アキだね。覚えたよ。")
+            assertEquals("名前はアキ。", app.body.soma.world.value.self.memories.single().text)
+            val saved = File(app.filesDir, "shelf/self")
+            until { "名前はアキ。" in PaperLock().open("self", saved.readBytes()).decodeToString() }
+
+            compose.onNode(hasSetTextAction()).performTextInput("新しい橋は？")
+            compose.onNodeWithText("送る").performClick()
+            waitFor("きのう開通したって。")
+            waitFor("新しい橋が開通（news.example.jp）")
+            picture("4-search")
 
             app.body.soma.feel(Event.Wished(Wish.BeQuiet(until = null)))
             waitFor("解除")

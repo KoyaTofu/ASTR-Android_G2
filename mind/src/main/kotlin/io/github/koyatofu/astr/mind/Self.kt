@@ -220,8 +220,17 @@ data class Line(
     val status: LineStatus = LineStatus.OK,
     val failure: Failure? = null,
     /** 同じ読みの字に直す前の、聞こえたままの文。直していなければ null。 */
-    val heard: String? = null
+    val heard: String? = null,
+    /** 調べて答えたときの、もとにしたページ。 */
+    val sources: List<Source> = emptyList()
 )
+
+/** 調べたページ。[url] は http か https だけ。 */
+@Serializable
+data class Source(val title: String, val url: String) {
+    /** ページのある場所。見出しは、書いた人が何とでも書ける。 */
+    val site: String get() = url.substringAfter("://").substringBefore('/').removePrefix("www.")
+}
 
 enum class Speaker { USER, TWIN }
 
@@ -254,7 +263,10 @@ enum class Failure {
     INTERRUPTED,
 
     /** 返事が届く前に、次の発言が来た。 */
-    SUPERSEDED
+    SUPERSEDED,
+
+    /** API キーの持ち主の設定で、調べものが止められている。 */
+    NO_SEARCH
 }
 
 internal object DateText : AsText<LocalDate>("Date", LocalDate::parse)

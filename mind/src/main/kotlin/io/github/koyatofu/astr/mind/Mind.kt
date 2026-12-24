@@ -66,7 +66,10 @@ private fun Moment.receive(event: Event) {
         // 過ぎた時間の分は、もう片付けてある
         Event.Tick, is Event.Rang -> Unit
 
-        is Event.Sensed -> change { copy(senses = event.change(senses)) }
+        is Event.Sensed -> change {
+            val next = event.change(senses)
+            copy(senses = next, news = news.takeUnless { next.visible })
+        }
 
         is Event.ZoneMoved -> change { copy(zone = event.zone) }
 

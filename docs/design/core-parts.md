@@ -11,6 +11,7 @@
 | C1-5 | 道具の呼び出し | 心 `ToolShapes`、`ToolRules`、`Law` | ある |
 | C1-6 | 実行前の確認 | 心 `Forgetting`、`Answer.NeedsConfirmation` | ある |
 | C1-7 | AI が答えられないときの予備 | 心 `FallbackLines` | ある |
+| - | インターネットで調べる | 器官 `Anthropic`、`AnthropicStream`、心 `TalkRules` | ある（Anthropic の Web 検索を使う。二代目で足した） |
 | C1-8 | AI の使用量を数える | 心 `Money` | ある |
 | C2-1 | 音声認識 | 器官 `TalkEar` | ある |
 | C2-2 | 音声合成 | 器官 `Mouth`、`Speech` | ある |

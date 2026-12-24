@@ -10,6 +10,7 @@ import io.github.koyatofu.astr.mind.Line
 import io.github.koyatofu.astr.mind.LineStatus
 import io.github.koyatofu.astr.mind.Mode
 import io.github.koyatofu.astr.mind.Notice
+import io.github.koyatofu.astr.mind.Source
 import io.github.koyatofu.astr.mind.Speaker
 import io.github.koyatofu.astr.mind.TROUBLE_LIMIT
 import io.github.koyatofu.astr.mind.Timer
@@ -92,7 +93,13 @@ enum class QuietAsk {
 data class TimerRow(val id: Long, val label: String?, val remaining: String?)
 
 /** 吹き出し 1 つ。[text] が空なら、返事を待っている。 */
-data class Bubble(val id: Long, val speaker: Speaker, val text: String, val canRetry: Boolean)
+data class Bubble(
+    val id: Long,
+    val speaker: Speaker,
+    val text: String,
+    val canRetry: Boolean,
+    val sources: List<Source> = emptyList()
+)
 
 /** 今日より前のやりとりを、さかのぼって見せる行の数。10 往復分。 */
 private const val EARLIER_LINES = 20
@@ -119,7 +126,8 @@ internal fun World.chatRows(): List<ChatRow> {
     }
 }
 
-private fun Line.toBubble(text: String, canRetry: Boolean) = Bubble(id, speaker, text, canRetry)
+private fun Line.toBubble(text: String, canRetry: Boolean) =
+    Bubble(id, speaker, text, canRetry, sources)
 
 internal fun World.quietBanner(): QuietBanner? {
     if (mode != Mode.QUIET) return null
