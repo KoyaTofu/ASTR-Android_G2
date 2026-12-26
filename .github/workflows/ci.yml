@@ -73,9 +73,41 @@ jobs:
             app/build/reports/
             mind/build/reports/
 
+      # APK はだれでも落とせる所に出すので、秘密らしい文字が入っていたら止める
+      - name: APK に秘密が入っていないかを確かめる
+        run: bash .github/scripts/check-apk-secrets.sh app/build/outputs/apk/debug/app-debug.apk
+
       - name: デバッグ APK を保存
         uses: actions/upload-artifact@v7
         with:
           name: astr-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+  # ログインしなくてもスマホで落とせるように、いつも同じ場所に最新の 1 つだけを置く
+  publish:
+    needs: check
+    # フォークからの PR のアプリは、だれでも作れるので公開しない
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      TAG: debug-latest
+    steps:
+      - name: 試し用の APK を Releases に置く
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name astr-debug-apk --dir apk
+          notes="開発中の試し用のアプリ。ビルドのたびに入れ替わる。元のコミット：$COMMIT"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$COMMIT" -F force=true > /dev/null
+            gh release edit "$TAG" --notes "$notes"
+          else
+            gh release create "$TAG" --target "$COMMIT" --prerelease --title "ASTR 試し用（最新）" --notes "$notes"
+          fi
+          gh release upload "$TAG" apk/app-debug.apk --clobber
