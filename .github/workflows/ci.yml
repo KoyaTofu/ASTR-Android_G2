@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # テストの名前が日本語なので、これがないとレポートを書けない
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # 実機で上書きインストールできるように、毎回同じデバッグ用の鍵で署名する。
+      # Secret がなければ、実行ごとに作られる鍵で署名する。
+      - name: デバッグ用の署名鍵を置く
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::warning::Secret DEBUG_KEYSTORE_BASE64 がないので、この APK は上書きで入れられない"
+            exit 0
+          fi
+          mkdir -p ~/.android
+          # スマホで貼ると、改行や空白が混じることがある
+          if ! echo "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore ||
+            ! keytool -list -keystore ~/.android/debug.keystore -storepass android > /dev/null; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 を鍵として読めない。文字が欠けていないか確かめて、貼り直す"
+            exit 1
+          fi
+          echo "FIXED_KEY=true" >> "$GITHUB_ENV"
+
+      - name: ビルド・単体テスト・Lint・ktlint
+        run: ./gradlew :mind:test assembleDebug testDebugUnitTest lintDebug ktlintCheck --continue
+
+      # 鍵の指紋は、APK を持つ人ならだれでも見られるもので、秘密ではない
+      - name: 上書きで入れられる署名かを確かめる
+        if: env.FIXED_KEY == 'true'
+        env:
+          EXPECTED: 9914c11df434fe38608da2734e233583769b4cec70a2b8d052189426fe711603
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee /tmp/certs
+          if ! grep -qi "SHA-256 digest: $EXPECTED" /tmp/certs; then
+            echo "::error::いつもの鍵の署名ではない。この APK は、今のアプリに上書きできない"
+            exit 1
+          fi
+
+      - name: レポートを保存
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            mind/build/reports/
+
+      # APK はだれでも落とせる所に出すので、秘密らしい文字が入っていたら止める
+      - name: APK に秘密が入っていないかを確かめる
+        run: bash .github/scripts/check-apk-secrets.sh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: デバッグ APK を保存
+        uses: actions/upload-artifact@v7
+        with:
+          name: astr-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+  # ログインしなくてもスマホで落とせるように、いつも同じ場所に最新の 1 つだけを置く
+  publish:
+    needs: check
+    # フォークからの PR のアプリは、だれでも作れるので公開しない
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      TAG: debug-latest
+    steps:
+      - name: 試し用の APK を Releases に置く
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name astr-debug-apk --dir apk
+          notes="開発中の試し用のアプリ。ビルドのたびに入れ替わる。元のコミット：$COMMIT"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$COMMIT" -F force=true > /dev/null
+            gh release edit "$TAG" --notes "$notes"
+          else
+            gh release create "$TAG" --target "$COMMIT" --prerelease --title "ASTR 試し用（最新）" --notes "$notes"
+          fi
+          gh release upload "$TAG" apk/app-debug.apk --clobber
