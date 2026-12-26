@@ -66,9 +66,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Astr"
         tools:targetApi="31">
+        <!-- adjustResize がないと、Android 10 では、閉じたキーボードの分の空白が残ることがある -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

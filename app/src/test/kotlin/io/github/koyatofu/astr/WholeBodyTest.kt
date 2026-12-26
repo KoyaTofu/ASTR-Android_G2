@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
@@ -284,6 +285,26 @@ class WholeBodyTest {
         until { soma.world.value.notice == Notice.VOICE_LEAVES_DEVICE }
         assertFalse(soma.world.value.voice.on)
         soma.feel(Event.Wished(Wish.SetVoiceOutside(true)))
+    }
+
+    /**
+     * キーボードの出入りに合わせて、画面の高さが変わる指定になっていること。
+     *
+     * 指定がないと、Android 10 では、閉じた後もキーボードの分の空白が残ることがある。
+     */
+    // 定数は Android 11 から非推奨だが、Android 10 ではこの指定しかない
+    @Suppress("DEPRECATION")
+    @Test
+    fun screenMakesRoomForTheKeyboard() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            screen.onActivity {
+                val mode = it.window.attributes.softInputMode
+                assertEquals(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                    mode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+                )
+            }
+        }
     }
 
     /** 「ここ」と「近く」を、今いる場所を使って答え、緯度と経度は AI に送らないこと。 */
